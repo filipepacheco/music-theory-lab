@@ -16,6 +16,7 @@ import { rocksmithLibrary } from '@/services/rocksmithLibrary';
 
 const state = vi.hoisted(() => ({
   recording: null as string | null,
+  recordingFailed: false,
   seeks: [] as number[],
   sampleSeeks: [] as number[],
   sampleEnabled: [] as boolean[],
@@ -45,7 +46,8 @@ vi.mock('@/components/library/useLibraryAudio', () => ({
   useLibraryAudio: (url: string | null) => {
     const [currentSeconds, setCurrentSeconds] = useState(0);
     return {
-      ready: url !== null,
+      ready: url !== null && !state.recordingFailed,
+      failed: url !== null && state.recordingFailed,
       playing: false,
       duration: 20,
       currentSeconds,
@@ -151,6 +153,7 @@ const allLengths = () =>
 
 beforeEach(() => {
   state.recording = null;
+  state.recordingFailed = false;
   state.seeks = [];
   state.sampleSeeks = [];
   state.sampleEnabled = [];
@@ -493,6 +496,23 @@ describe('drum part of the song detail', () => {
     fireEvent.click(bar(4));
     expect(state.sampleSeeks).toEqual([chart.bars[4].startTime]);
     expect(state.seeks).toEqual([]);
+    const dock = screen.getByRole('region', { name: 'Bateria' });
+    expect(
+      (within(dock).getByLabelText('Tocar') as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it('falls back to the samples and says so when the recording will not open', () => {
+    state.recording = 'show.ogg';
+    state.recordingFailed = true;
+    renderPart();
+
+    expect(
+      screen
+        .getByRole('alert')
+        .textContent?.includes('Este navegador não conseguiu abrir o áudio'),
+    ).toBe(true);
+    expect(state.sampleEnabled[state.sampleEnabled.length - 1]).toBe(true);
     const dock = screen.getByRole('region', { name: 'Bateria' });
     expect(
       (within(dock).getByLabelText('Tocar') as HTMLButtonElement).disabled,

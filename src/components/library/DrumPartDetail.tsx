@@ -30,6 +30,7 @@ import {
   sectionGroove,
 } from '@/domain/drumSectionGroove';
 import { useRocksmithAudio } from '@/hooks/useRocksmithAudio';
+import { recordingUnplayable } from '@/components/library/recordingUnplayable';
 import type { SongPartsPlayback } from '@/hooks/useSongPartsPlayback';
 
 interface Props {
@@ -63,13 +64,14 @@ export default function DrumPartDetail({
   const { audioState, attach, saveError } = useRocksmithAudio(chart.id);
   const audioUrl = audioState.status === 'ready' ? audioState.url : null;
   const recording = useLibraryAudio(audioUrl);
-  const synthOnly = audioState.status === 'missing';
+  const recordingBroken = recordingUnplayable(audioState, recording);
+  const synthOnly = audioState.status === 'missing' || recordingBroken;
   const together = synthOnly && !!parts?.active;
   const samples = useDrumSamplePlayback(chart, synthOnly && !together);
   const audio =
     together && parts ? parts.audio : synthOnly ? samples : recording;
   const reportRecording = parts?.reportRecording;
-  const recordingLinked = audioState.status !== 'missing';
+  const recordingLinked = audioState.status !== 'missing' && !recordingBroken;
   const recordingKnown = audioState.status !== 'loading';
   useEffect(() => {
     if (recordingKnown) reportRecording?.(chart.id, recordingLinked);
@@ -140,6 +142,8 @@ export default function DrumPartDetail({
         state: audioState,
         saveError,
         onAttach: attach,
+        failed: recording.failed === true,
+        fallbackNote: 'a bateria toca com as amostras do app',
         missingNote:
           'Nenhuma gravação vinculada: a bateria toca com as amostras do app. Vincule a gravação para ouvir a original.',
       }}

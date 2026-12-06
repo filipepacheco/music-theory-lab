@@ -92,6 +92,10 @@ interface Props<L> {
     state: RocksmithAudioState;
     saveError: boolean;
     onAttach: (file: File) => Promise<void>;
+    /** The linked file is there, but the browser could not open it. */
+    failed: boolean;
+    /** What plays instead of a recording, as a clause ("o sintetizador toca…"). */
+    fallbackNote: string;
     missingNote: string;
   };
   cursor: SongCursor;
@@ -280,6 +284,8 @@ export default function SongDetailFrame<L>({
         state={recording.state}
         saveError={recording.saveError}
         onAttach={recording.onAttach}
+        failed={recording.failed}
+        fallbackNote={recording.fallbackNote}
         missingNote={recording.missingNote}
       />
 
@@ -707,11 +713,15 @@ function LinkedRecording({
   state,
   saveError,
   onAttach,
+  failed,
+  fallbackNote,
   missingNote,
 }: {
   state: RocksmithAudioState;
   saveError: boolean;
   onAttach: (file: File) => Promise<void>;
+  failed: boolean;
+  fallbackNote: string;
   missingNote: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -758,8 +768,14 @@ function LinkedRecording({
       />
       {ready && !ready.playable && (
         <p role="alert" className="text-small text-text-error">
-          Este navegador não toca Ogg Vorbis. Vincule uma versão em MP3 da mesma
-          gravação.
+          Este navegador não toca Ogg Vorbis: {fallbackNote}. Vincule uma versão
+          em MP3 da mesma gravação para tocar junto com ela.
+        </p>
+      )}
+      {ready && ready.playable && failed && (
+        <p role="alert" className="text-small text-text-error">
+          Este navegador não conseguiu abrir o áudio: {fallbackNote}. Vincule
+          uma versão em MP3 da mesma gravação para tocar junto com ela.
         </p>
       )}
       {saveError && (

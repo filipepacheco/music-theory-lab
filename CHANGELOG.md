@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 - A linked recording that will not open
+
+- **Fixed**: when the browser could not open a chart's linked recording (for
+  example an Ogg Vorbis file extracted from a `.psarc` that Firefox rejects),
+  the "Tocar" button stayed disabled with no message. The player now notices
+  the media error, plays the line with the bass synth (or the drum samples),
+  and asks for an MP3 of the same recording. A format the browser says up
+  front it cannot play falls back the same way.
+
 ## 2026-11-16 - Guitar Pro legato notes and their marks
 
 - **Fixed**: a Guitar Pro import lost the target note of each legato slide
