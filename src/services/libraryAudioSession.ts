@@ -1,5 +1,7 @@
 export interface LibraryAudioState {
   ready: boolean;
+  /** The element gave up on the source: the browser cannot open or decode it. */
+  failed?: boolean;
   playing: boolean;
   currentSeconds: number;
   duration: number;
@@ -45,6 +47,7 @@ export function createLibraryAudioSession(
   let animationFrame: number | null = null;
   let state: LibraryAudioState = {
     ready: false,
+    failed: false,
     playing: false,
     currentSeconds: 0,
     duration: 0,
@@ -58,6 +61,7 @@ export function createLibraryAudioSession(
   const onLoaded = () =>
     update({
       ready: true,
+      failed: false,
       duration: Number.isFinite(media.duration) ? media.duration : 0,
     });
   const onTime = () => update({ currentSeconds: media.currentTime });
@@ -88,8 +92,13 @@ export function createLibraryAudioSession(
     stopFrames();
     update({ playing: false, currentSeconds: media.currentTime });
   };
+  const onError = () => {
+    stopFrames();
+    update({ ready: false, failed: true, playing: false });
+  };
   const listeners = [
     ['loadedmetadata', onLoaded],
+    ['error', onError],
     ['timeupdate', onTime],
     ['seeked', onTime],
     ['play', onPlay],

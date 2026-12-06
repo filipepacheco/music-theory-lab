@@ -77,6 +77,7 @@ import {
   isMinorChordType,
 } from '@/domain/circleOfFifths';
 import { useRocksmithAudio } from '@/hooks/useRocksmithAudio';
+import { recordingUnplayable } from '@/components/library/recordingUnplayable';
 import { withOriginalGpFingering } from '@/domain/bassFingering';
 import {
   MAX_BAR_OCTAVE,
@@ -243,13 +244,14 @@ export default function RocksmithTrackDetail({
   const [mixMode, setMixMode] = useState<BassMixMode>('full');
   const crossoverHz = useMemo(() => bassCrossoverHz(chart), [chart]);
   const recording = useLibraryAudio(audioUrl, { mode: mixMode, crossoverHz });
-  const synthOnly = audioState.status === 'missing';
+  const recordingBroken = recordingUnplayable(audioState, recording);
+  const synthOnly = audioState.status === 'missing' || recordingBroken;
   const together = synthOnly && !!parts?.active;
   const synth = useBassSynthPlayback(chart, synthOnly && !together, shift);
   const audio = together && parts ? parts.audio : synthOnly ? synth : recording;
   const reportRecording = parts?.reportRecording;
   const reportBass = parts?.reportBass;
-  const recordingLinked = audioState.status !== 'missing';
+  const recordingLinked = audioState.status !== 'missing' && !recordingBroken;
   const recordingKnown = audioState.status !== 'loading';
   useEffect(() => {
     if (recordingKnown) reportRecording?.(originalChart.id, recordingLinked);
@@ -547,7 +549,7 @@ export default function RocksmithTrackDetail({
               tente de novo.
             </p>
           )}
-          {audioUrl && (
+          {audioUrl && !recordingBroken && (
             <BassMixPicker
               mode={mixMode}
               crossoverHz={crossoverHz}
@@ -560,6 +562,8 @@ export default function RocksmithTrackDetail({
         state: audioState,
         saveError,
         onAttach: attach,
+        failed: recording.failed === true,
+        fallbackNote: 'o sintetizador toca a linha de baixo',
         missingNote:
           'Este arquivo não trouxe áudio: o sintetizador toca a linha de baixo. Vincule a gravação para tocar junto com ela.',
       }}
