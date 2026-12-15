@@ -41,7 +41,9 @@ export interface GrowlybassSampler {
     midiNote: number,
     velocity?: number,
     duration?: string,
+    signal?: AbortSignal,
   ): Promise<void>;
+  cancelAuditions(): void;
   preload(midiNotes: number[], velocity?: number): Promise<void>;
   schedule(
     midiNote: number,
@@ -76,6 +78,7 @@ export function createGrowlybassSampler<T>({
     return asset;
   });
   const listeners = new Set<(status: GrowlybassSamplerStatus) => void>();
+  let generation = 0;
   let status: GrowlybassSamplerStatus = 'idle';
 
   function setStatus(next: GrowlybassSamplerStatus) {
@@ -84,13 +87,20 @@ export function createGrowlybassSampler<T>({
   }
 
   return {
-    async trigger(midiNote, velocity = 0.6, duration = '8n') {
+    cancelAuditions() {
+      generation++;
+    },
+    async trigger(midiNote, velocity = 0.6, duration = '8n', signal) {
+      const ticket = generation;
       const plan = resolveGrowlybassSample(midiNote, velocity);
       setStatus('loading');
       try {
         const asset = await cache.load(plan.url);
         setStatus('ready');
-        play(asset, plan, duration, GROWLYBASS_RELEASE_SECONDS);
+        // A file can finish decoding long after navigation or a stop.
+        // Keep the decoded asset available for subsequent requests.
+        if (ticket === generation && !signal?.aborted)
+          play(asset, plan, duration, GROWLYBASS_RELEASE_SECONDS);
       } catch (error) {
         setStatus('error');
         throw error;

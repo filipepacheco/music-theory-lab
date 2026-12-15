@@ -18,6 +18,7 @@ export interface QuizQuestion {
   options: string[];
   tipKey: string | number;
   referenceNotes?: number[];
+  optionNotes?: Record<string, number[]>;
 }
 
 function randomInt(min: number, max: number): number {
@@ -56,6 +57,12 @@ export function generateIntervalQuestion(): QuizQuestion {
 
   return {
     type: 'interval',
+    optionNotes: Object.fromEntries(
+      INTERVAL_NAMES.filter((i) => i.semitones > 0).map((i) => [
+        i.label,
+        [rootNote, (rootNote + i.semitones) % 12],
+      ]),
+    ),
     notes: [rootNote, secondNote],
     octave: 4,
     sequential: true,
@@ -78,6 +85,12 @@ export function generateChordTypeQuestion(): QuizQuestion {
 
   return {
     type: 'chordType',
+    optionNotes: Object.fromEntries(
+      quizTypes.map((id) => [
+        CHORD_TYPES[id].label,
+        CHORD_TYPES[id].intervals.map((i) => (rootNote + i) % 12),
+      ]),
+    ),
     notes,
     octave: 3,
     sequential: false,
@@ -103,6 +116,9 @@ export function generateDegreeQuestion(
 
   return {
     type: 'degree',
+    optionNotes: Object.fromEntries(
+      field.map((c, i) => [numerals[i], c.notes]),
+    ),
     notes: chord.notes,
     referenceNotes: tonic.notes,
     octave: 3,
@@ -133,47 +149,23 @@ export function generateChordIdQuestion(
   const rootName = getPreferredRootName(rootNote);
   const correctLabel = `${rootName}${chord.symbol || ''}`;
 
-  const distractors: string[] = [];
-  const used = new Set<string>([correctLabel]);
+  const optionNotes: Record<string, number[]> = { [correctLabel]: notes };
+  function addOption(root: number, type: string) {
+    const chord = CHORD_TYPES[type];
+    const label = getPreferredRootName(root) + chord.symbol;
+    optionNotes[label] = chord.intervals.map((i) => (root + i) % 12);
+  }
 
   const otherTypes = quizTypes.filter((id) => id !== chosenId);
-  const sameRootType = otherTypes[randomInt(0, otherTypes.length - 1)];
-  const sameRootLabel = `${rootName}${CHORD_TYPES[sameRootType].symbol || ''}`;
-  if (!used.has(sameRootLabel)) {
-    distractors.push(sameRootLabel);
-    used.add(sameRootLabel);
-  }
-
-  const nearbyRoots = [
-    (rootNote + 5) % 12,
-    (rootNote + 7) % 12,
-    (rootNote + 3) % 12,
-    (rootNote + 4) % 12,
-    (rootNote + 2) % 12,
-  ];
-  for (const nr of nearbyRoots) {
-    if (distractors.length >= 2) break;
-    const label = `${getPreferredRootName(nr)}${chord.symbol || ''}`;
-    if (!used.has(label)) {
-      distractors.push(label);
-      used.add(label);
-    }
-  }
-
-  while (distractors.length < 3) {
-    const rr = randomInt(0, 11);
-    const rt = quizTypes[randomInt(0, quizTypes.length - 1)];
-    const label = `${getPreferredRootName(rr)}${CHORD_TYPES[rt].symbol || ''}`;
-    if (!used.has(label)) {
-      distractors.push(label);
-      used.add(label);
-    }
-  }
-
-  const options = shuffle([correctLabel, ...distractors.slice(0, 3)]);
+  addOption(rootNote, otherTypes[randomInt(0, otherTypes.length - 1)]);
+  // Compare both quality and root without guessing notes from the label.
+  addOption((rootNote + 5) % 12, chosenId);
+  addOption((rootNote + 7) % 12, quizTypes[randomInt(0, quizTypes.length - 1)]);
+  const options = shuffle(Object.keys(optionNotes));
 
   return {
     type: 'chordId',
+    optionNotes,
     notes,
     octave: 3,
     sequential: false,
@@ -202,6 +194,7 @@ function generateDiatonicChordIdQuestion(
 
   return {
     type: 'chordId',
+    optionNotes: Object.fromEntries(field.map((c) => [c.chordName, c.notes])),
     notes: chord.notes,
     octave: 3,
     sequential: false,

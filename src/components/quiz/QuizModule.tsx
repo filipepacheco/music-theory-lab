@@ -17,10 +17,10 @@ export default function QuizModule() {
   return (
     <section className="flex flex-col gap-4 sm:gap-6">
       <Frame title="Quiz Auditivo" titleAs="h2" className="flex flex-col gap-4">
-        <div className="overflow-x-auto scrollbar-none">
+        <div>
           <Segmented
             label="Tipo de exercício"
-            className="w-max"
+            className="grid grid-cols-2 lg:grid-cols-4 [&>button]:min-h-11 [&>button]:justify-center [&>button]:whitespace-normal"
             value={quiz.mode}
             onChange={quiz.changeMode}
             options={QUIZ_MODES.map((qm) => ({

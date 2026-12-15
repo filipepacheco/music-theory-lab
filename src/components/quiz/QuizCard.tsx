@@ -1,8 +1,14 @@
-import { motion, AnimatePresence } from 'framer-motion';
+import { getPreferredRootName, ascendVoicing } from '@/utils/noteHelpers';
 import QuizOptions from './QuizOptions';
 import type { QuizQuestion } from '@/utils/quizGenerator';
 import Button from '@/components/shared/Button';
 import Callout from '@/components/shared/Callout';
+
+function describeNotes(question: QuizQuestion, notes: number[]) {
+  return ascendVoicing(notes, question.octave)
+    .map(({ note, octave }) => getPreferredRootName(note) + octave)
+    .join(question.sequential ? ' → ' : ' + ');
+}
 
 interface QuizCardProps {
   question: QuizQuestion;
@@ -14,6 +20,8 @@ interface QuizCardProps {
   onAnswer: (option: string) => void;
   onNext: () => void;
   onReplay: () => void;
+  onCompare: (option: string) => void;
+  onFirstNote: () => void;
 }
 
 export default function QuizCard({
@@ -26,47 +34,70 @@ export default function QuizCard({
   onAnswer,
   onNext,
   onReplay,
+  onCompare,
+  onFirstNote,
 }: QuizCardProps) {
+  const chosenNotes = selectedAnswer && question.optionNotes?.[selectedAnswer];
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <p className="text-sm text-text-secondary">{prompt}</p>
-        <Button onClick={onReplay} className="shrink-0 self-start">
-          Ouvir novamente
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {question.sequential && (
+            <Button onClick={onFirstNote} className="min-h-11">
+              Só a primeira nota
+            </Button>
+          )}
+          <Button onClick={onReplay} className="min-h-11">
+            Ouvir novamente
+          </Button>
+        </div>
       </div>
 
+      <p className="text-ui text-text-secondary">
+        {showingResult
+          ? 'Toque nas opções para comparar os sons. A pontuação não muda.'
+          : question.sequential
+            ? 'Ouça só a primeira nota e cante a segunda de memória. Confira antes de responder.'
+            : 'Cante a nota mais grave antes de escolher.'}
+      </p>
       <QuizOptions
         options={question.options}
         selectedAnswer={selectedAnswer}
         correctAnswer={question.correctAnswer}
         showingResult={showingResult}
-        onSelect={onAnswer}
+        onSelect={showingResult ? onCompare : onAnswer}
       />
 
-      <AnimatePresence>
+      <div role="status" aria-atomic="true">
         {showingResult && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="space-y-3"
-          >
+          <div className="space-y-3">
             <Callout
               tone={isCorrect ? 'success' : 'danger'}
-              title={isCorrect ? 'Correto!' : 'Incorreto.'}
+              title={
+                isCorrect ? 'Correto!' : 'Compare sua escolha com a resposta.'
+              }
               className="my-0"
             >
-              {!isCorrect && <p>Resposta: {question.correctAnswer}</p>}
+              {!isCorrect && chosenNotes && (
+                <p>
+                  Sua escolha · {selectedAnswer} ·{' '}
+                  {describeNotes(question, chosenNotes)}
+                </p>
+              )}
+              <p>
+                Resposta · {question.correctAnswer} ·{' '}
+                {describeNotes(question, question.notes)}
+              </p>
               {tip && <p className="text-text-muted">{tip}</p>}
             </Callout>
 
             <Button variant="primary" onClick={onNext}>
               Próxima pergunta
             </Button>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }

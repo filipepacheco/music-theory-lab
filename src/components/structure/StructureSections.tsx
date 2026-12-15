@@ -260,6 +260,8 @@ function DroppableSection({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
+                if (grooveOpen && groovePlayer.playingSectionId === section.id)
+                  groovePlayer.stop();
                 setGrooveOpen((open) => !open);
               }}
               size="sm"

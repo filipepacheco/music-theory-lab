@@ -76,6 +76,8 @@ export default function QuizModeView({ quiz, config }: QuizModeViewProps) {
           onAnswer={quiz.answer}
           onNext={quiz.newQuestion}
           onReplay={quiz.replayQuestion}
+          onCompare={quiz.compare}
+          onFirstNote={quiz.playFirstNote}
         />
       )}
     </div>

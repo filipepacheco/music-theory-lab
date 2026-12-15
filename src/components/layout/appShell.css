@@ -76,15 +76,79 @@ html body,
 @media (min-width: 768px) {
   .chord-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     overflow: visible;
   }
   .chord-grid > button {
     min-width: 0;
   }
 }
+@container (max-width: 41rem) {
+  .chord-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+  .chord-grid > button {
+    flex: 1 0 6rem;
+    scroll-snap-align: start;
+  }
+}
 @container (max-width: 40rem) {
   .progression-examples {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.studio-tabs {
+  width: 100%;
+  justify-content: space-between;
+}
+
+@media (min-width: 640px) and (max-width: 1279px) {
+  .studio-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .studio-tabs > .lh-tab {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .studio-tabs > :first-child:nth-last-child(7) {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 960px) {
+  .studio-tabs {
+    display: flex;
+  }
+}
+
+@media (max-width: 639px) {
+  .app-bottom-nav > :nth-child(2) {
+    flex-grow: 1.55;
+  }
+  .app-bottom-nav > .lh-tab {
+    min-width: 0;
+    padding-inline: 0;
+    font-size: var(--text-small);
+  }
+}
+
+@media (pointer: coarse) {
+  .app-shell .lh-btn.is-small {
+    min-height: 44px;
+  }
+}
+
+.recording-dock {
+  bottom: 0;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 639px) {
+  .recording-dock {
+    bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: 0.5rem;
   }
 }

@@ -41,6 +41,7 @@ export interface PlaybackEngine {
     midiNote: number,
     velocity?: number,
     duration?: string,
+    signal?: AbortSignal,
   ): Promise<void>;
   preloadBassNotes(midiNotes: number[], velocity?: number): Promise<void>;
   scheduleBassNote(
@@ -412,9 +413,9 @@ export function createPlaybackEngine(): PlaybackEngine {
       });
     },
 
-    playBassNote: (midiNote, velocity = 0.6, duration = '8n') => {
+    playBassNote: (midiNote, velocity = 0.6, duration = '8n', signal) => {
       void ensureAudio();
-      return growlybassSampler.trigger(midiNote, velocity, duration);
+      return growlybassSampler.trigger(midiNote, velocity, duration, signal);
     },
 
     preloadBassNotes: (midiNotes, velocity) =>
@@ -436,6 +437,7 @@ export function createPlaybackEngine(): PlaybackEngine {
       ),
 
     stopBassNotes: () => {
+      growlybassSampler.cancelAuditions();
       for (const player of activeGrowlybassPlayers) player.stop();
     },
 
@@ -499,6 +501,7 @@ export function createPlaybackEngine(): PlaybackEngine {
       getReadySampler(preset)?.releaseAll();
       noteSynth?.releaseAll();
       for (const synth of chordSynths) synth.releaseAll();
+      growlybassSampler.cancelAuditions();
       for (const player of activeGrowlybassPlayers) player.stop();
       stopGrooveSources();
       stopDrumSources();

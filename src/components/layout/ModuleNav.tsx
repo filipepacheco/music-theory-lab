@@ -5,12 +5,12 @@ import type { ActiveModule } from '@/types';
 
 const MODULES: { id: ActiveModule; label: string; devOnly?: boolean }[] = [
   { id: 'harmonicField', label: 'Campo Harmônico' },
+  { id: 'library', label: 'Biblioteca' },
   { id: 'progressions', label: 'Progressões' },
   { id: 'scales', label: 'Escalas' },
   { id: 'quiz', label: 'Quiz' },
   { id: 'transcription', label: 'Transcrição' },
   { id: 'structure', label: 'Estrutura' },
-  { id: 'library', label: 'Biblioteca' },
   { id: 'analyze', label: 'Analisar', devOnly: true },
 ];
 
@@ -26,10 +26,10 @@ export default function ModuleNav() {
   const edges = useOverflowHint(ref);
 
   return (
-    <div className="min-w-0 max-w-full">
+    <div className="w-full min-w-0 max-w-full xl:w-auto">
       <nav
         ref={ref}
-        className="lh-tabs overflow-x-auto scrollbar-none max-w-full"
+        className="studio-tabs lh-tabs overflow-x-auto scrollbar-none max-w-full"
         aria-label="Módulos"
       >
         {VISIBLE_MODULES.map((mod) => {

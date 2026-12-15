@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import * as Tone from 'tone';
 import { useAppStore } from '@/store/useAppStore';
 import { useMetronome } from '@/hooks/useMetronome';
@@ -29,6 +29,7 @@ export function useStepPlayer(defaults: StepPlayerOptions) {
   const { playChord } = useSynth();
   const { start: startMetronome, stop: stopMetronome, onBeat } = useMetronome();
 
+  const queued = useRef(new Set<number>());
   const playingRef = useRef(false);
   const eighthCountRef = useRef(0);
   const currentIdRef = useRef<string | null>(null);
@@ -37,7 +38,9 @@ export function useStepPlayer(defaults: StepPlayerOptions) {
   const playingProgression = useAppStore((s) => s.playingProgression);
   const isPlaying = playingProgression?.id === currentIdRef.current;
 
-  const stop = useCallback(() => {
+  const reset = useCallback(() => {
+    for (const id of queued.current) Tone.getTransport().clear(id);
+    queued.current.clear();
     unsubscribeRef.current?.();
     unsubscribeRef.current = null;
     playingRef.current = false;
@@ -50,8 +53,7 @@ export function useStepPlayer(defaults: StepPlayerOptions) {
     state.setPlayingProgression(null);
     defaultsRef.current.onStepChange?.(-1);
     defaultsRef.current.onSegmentChange?.(undefined);
-    stopMetronome();
-  }, [stopMetronome]);
+  }, []);
 
   const play = useCallback(
     async (overrides?: Partial<StepPlayerOptions>) => {
@@ -59,8 +61,9 @@ export function useStepPlayer(defaults: StepPlayerOptions) {
       if (opts.steps.length === 0) return;
 
       if (playingRef.current) {
-        stop();
-        return;
+        const same = currentIdRef.current === opts.id;
+        stopMetronome();
+        if (same) return;
       }
 
       if (opts.applyGlobals) {
@@ -85,7 +88,6 @@ export function useStepPlayer(defaults: StepPlayerOptions) {
       playingRef.current = true;
       eighthCountRef.current = -2;
       currentIdRef.current = opts.id;
-      useAppStore.getState().setPlayingProgression(prog);
 
       const playStep = (stepIndex: number, scheduleTime: number) => {
         const resolved = resolveStep(
@@ -145,29 +147,37 @@ export function useStepPlayer(defaults: StepPlayerOptions) {
               useAppStore.getState().setCurrentEighth(event.cycleEighth);
               opts.onSegmentChange?.(segmentIndexAt(event.cycleEighth));
             }, event.scheduleTime);
+          } else if (event.scheduleTime <= time) {
+            playStep(event.stepIndex, time);
           } else {
-            playStep(event.stepIndex, event.scheduleTime);
+            // Offbeats stay cancellable and follow tempo until the audio
+            // clock actually reaches them. Sampler attacks cannot be recalled.
+            const transport = Tone.getTransport();
+            const tick = Math.round(
+              transport.getTicksAtTime(event.scheduleTime),
+            );
+            const id = transport.scheduleOnce((when) => {
+              queued.current.delete(id);
+              if (useAppStore.getState().playingProgression === prog)
+                playStep(event.stepIndex, when);
+            }, tick + 'i');
+            queued.current.add(id);
           }
         }
       });
 
-      if (
-        !(await startMetronome()) &&
-        playingRef.current &&
-        useAppStore.getState().playingProgression === prog
-      )
-        stop();
+      // Starting releases the previous owner, including its UI, synchronously.
+      const started = startMetronome(reset);
+      useAppStore.getState().setPlayingProgression(prog);
+      await started;
     },
-    [onBeat, playChord, startMetronome, stop],
+    [onBeat, playChord, startMetronome, stopMetronome, reset],
   );
 
-  useEffect(() => {
-    return () => {
-      if (unsubscribeRef.current) {
-        stop();
-      }
-    };
-  }, [stop]);
-
-  return { play, stop, isPlaying, currentId: currentIdRef.current };
+  return {
+    play,
+    stop: stopMetronome,
+    isPlaying,
+    currentId: currentIdRef.current,
+  };
 }

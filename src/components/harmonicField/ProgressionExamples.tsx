@@ -50,17 +50,17 @@ export default function ProgressionExamples() {
                       bpm: prog.bpm,
                     })
               }
-              className={`text-left p-3 sm:p-5 border cursor-pointer min-w-40 sm:min-w-0 shrink-0 sm:shrink active:translate-x-px active:translate-y-px ${
+              className={`text-left p-3 sm:p-5 border cursor-pointer w-64 sm:w-auto sm:min-w-0 shrink-0 sm:shrink active:translate-x-px active:translate-y-px ${
                 isPlaying
                   ? 'border-dashed border-live bg-live-tint'
                   : 'border-border-default bg-bg-card hover:border-accent hover:shadow-lift'
               }`}
             >
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-2 sm:gap-2">
-                <span className="font-heading text-sm text-text-primary truncate min-w-0">
+              <div className="flex flex-col gap-1 mb-3">
+                <span className="font-heading text-prose font-semibold text-text-primary min-w-0">
                   {prog.name}
                 </span>
-                <span className="lh-meta-text shrink-0">
+                <span className="text-meta text-text-muted">
                   {preset && `${preset.name} · `}
                   {prog.bpm} bpm · {prog.mode === 'minor' ? 'menor' : 'maior'}
                 </span>
@@ -93,20 +93,13 @@ export default function ProgressionExamples() {
                 ))}
               </div>
 
-              <p
-                className="text-xs text-text-muted leading-relaxed overflow-hidden"
-                style={{
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                }}
-              >
+              <p className="text-label text-text-secondary leading-relaxed">
                 {prog.description}
               </p>
 
               {isPlaying && (
                 <div className="mt-2 text-meta text-live">
-                  Tocando... (clique para parar)
+                  Tocando · toque para parar
                 </div>
               )}
             </button>
