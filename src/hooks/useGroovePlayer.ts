@@ -4,9 +4,10 @@ import { DEFAULT_GROOVE_SUBDIVISION } from '@/constants/groove';
 import {
   grooveHasHits,
   grooveHitsAtTick,
-  grooveTickDuration,
+  grooveStepAtTick,
+  GROOVE_TICKS_PER_BEAT,
 } from '@/domain/grooveSchedule';
-import { stopScheduledMetronomes } from '@/hooks/useMetronome';
+import { takeToneClock } from '@/services/toneClock';
 import {
   ensureAudio,
   ensureGrooveSamples,
@@ -16,8 +17,17 @@ import { useAppStore } from '@/store/useAppStore';
 import { playbackSession } from '@/services/playbackSession';
 import type { GroovePattern } from '@/types';
 
+import { groovePosition, type GrooveMode } from '@/domain/groovePractice';
+
+type Position = ReturnType<typeof groovePosition>;
+
 export interface GroovePlayer {
-  play: (groove: GroovePattern, bpm: number) => Promise<void>;
+  position?: Position | null;
+  play: (
+    groove: GroovePattern,
+    bpm: number,
+    mode?: GrooveMode,
+  ) => Promise<void>;
   stop: () => void;
   isPlaying: boolean;
   playingSectionId: string | null;
@@ -41,7 +51,7 @@ export function useGroovePlayer(): GroovePlayer {
   const focusedSectionId = useAppStore((state) => state.focusedSectionId);
   const structureSections = useAppStore((state) => state.structureSections);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTick, setCurrentTick] = useState(-1);
+  const [position, setPosition] = useState<Position | null>(null);
 
   const loopRef = useRef<Tone.Loop | null>(null);
   const sessionId = useRef(Symbol('groove'));
@@ -50,10 +60,10 @@ export function useGroovePlayer(): GroovePlayer {
   const tokenRef = useRef(0);
   const playingRef = useRef(false);
   const playingSectionIdRef = useRef<string | null>(null);
-  const transportOwnedRef = useRef(false);
+  const releaseRef = useRef<(() => void) | null>(null);
   const previousTransportBpmRef = useRef<number | null>(null);
 
-  const stop = useCallback(() => {
+  const cleanup = useCallback(() => {
     playbackSession.stop(sessionId.current);
     tokenRef.current += 1;
     playingRef.current = false;
@@ -65,41 +75,38 @@ export function useGroovePlayer(): GroovePlayer {
     loopRef.current = null;
     playbackEngine.stopGroove();
 
-    if (transportOwnedRef.current) {
-      const transport = Tone.getTransport();
-      transport.stop();
-      transport.position = 0;
-      if (previousTransportBpmRef.current !== null) {
-        transport.bpm.value = previousTransportBpmRef.current;
-      }
+    const transport = Tone.getTransport();
+    transport.stop();
+    transport.position = 0;
+    if (previousTransportBpmRef.current !== null) {
+      transport.bpm.value = previousTransportBpmRef.current;
     }
-
-    transportOwnedRef.current = false;
+    releaseRef.current = null;
     previousTransportBpmRef.current = null;
-    setCurrentTick(-1);
+    setPosition(null);
     setIsPlaying(false);
   }, []);
 
+  const stop = useCallback(() => releaseRef.current?.(), []);
+
   const play = useCallback(
-    async (groove: GroovePattern, bpm: number) => {
+    async (groove: GroovePattern, bpm: number, mode: GrooveMode = 'loop') => {
       if (!grooveHasHits(groove)) return;
 
-      stop();
+      releaseRef.current = takeToneClock(cleanup);
 
       const state = useAppStore.getState();
       const sectionId = state.focusedSectionId;
       const transport = Tone.getTransport();
 
       previousTransportBpmRef.current = transport.bpm.value;
-      stopScheduledMetronomes();
-      transport.stop();
-      transport.position = 0;
       state.setIsMetronomeOn(false);
       state.setCurrentBeat(-1);
       state.setCurrentEighth(-1);
       state.setPlayingProgression(null);
-      transportOwnedRef.current = true;
 
+      playingSectionIdRef.current = sectionId;
+      setIsPlaying(true);
       const token = tokenRef.current;
       const audioReady = await ensureAudio();
       if (audioReady) await ensureGrooveSamples();
@@ -118,39 +125,59 @@ export function useGroovePlayer(): GroovePlayer {
         return;
       }
 
-      transport.bpm.value = bpm;
+      // Unlock shortens Tone's look-ahead. A stop scheduled before unlock
+      // can otherwise land after the first start and cut off the groove.
+      transport.stop();
+      transport.position = 0;
+      let tempo = groovePosition(0, latestGroove, bpm, mode).bpm;
+      transport.bpm.value = tempo;
       tickRef.current = 0;
       grooveRef.current = toScheduledGroove(latestGroove);
       playingRef.current = true;
-      playingSectionIdRef.current = sectionId;
 
-      const loop = new Tone.Loop((time) => {
-        if (!playingRef.current || tokenRef.current !== token) return;
+      const loop = new Tone.Loop(
+        (time) => {
+          if (!playingRef.current || tokenRef.current !== token) return;
 
-        const currentGroove = grooveRef.current;
-        if (!currentGroove) return;
+          const currentGroove = grooveRef.current;
+          if (!currentGroove) return;
 
-        const tick = tickRef.current;
-        for (const piece of grooveHitsAtTick(currentGroove.groove, tick)) {
-          playbackEngine.playGrooveHit(piece, time);
-        }
-
-        Tone.getDraw().schedule(() => {
-          if (playingRef.current && tokenRef.current === token) {
-            setCurrentTick(tick);
+          const tick = tickRef.current++;
+          const pattern = currentGroove.groove;
+          const next = groovePosition(tick, pattern, bpm, mode);
+          if (next.bpm !== tempo) {
+            tempo = next.bpm;
+            transport.bpm.setValueAtTime(tempo, time);
           }
-        }, time);
 
-        tickRef.current += 1;
-      }, grooveTickDuration(bpm));
+          if (next.phase === 'count') {
+            if (tick % GROOVE_TICKS_PER_BEAT !== 0) return;
+            playbackEngine.playGrooveHit('chimbal', time);
+          } else {
+            // Only redraw the chart on actual grid steps, including silent steps.
+            if (!grooveStepAtTick(pattern, next.tick).onStep) return;
+            if (next.phase === 'listen') {
+              for (const piece of grooveHitsAtTick(pattern, next.tick)) {
+                playbackEngine.playGrooveHit(piece, time);
+              }
+            }
+          }
+
+          Tone.getDraw().schedule(() => {
+            if (playingRef.current && tokenRef.current === token) {
+              setPosition(next);
+            }
+          }, time);
+        },
+        `${transport.PPQ / GROOVE_TICKS_PER_BEAT}i`,
+      );
 
       loopRef.current = loop;
       loop.start(0);
       transport.start();
       playbackSession.start(sessionId.current);
-      setIsPlaying(true);
     },
-    [stop],
+    [cleanup, stop],
   );
 
   useEffect(() => {
@@ -160,7 +187,7 @@ export function useGroovePlayer(): GroovePlayer {
     const section = structureSections.find(
       (item) => item.id === playingSectionId,
     );
-    if (!section?.groove) {
+    if (!section?.groove || !grooveHasHits(section.groove)) {
       stop();
       return;
     }
@@ -192,6 +219,7 @@ export function useGroovePlayer(): GroovePlayer {
     stop,
     isPlaying,
     playingSectionId: playingSectionIdRef.current,
-    currentTick,
+    currentTick: position?.tick ?? -1,
+    position,
   };
 }

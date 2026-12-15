@@ -54,31 +54,53 @@ export function useQuiz() {
   useEffect(() => cancelPending, [cancelPending]);
 
   const playQuestion = useCallback(
-    (q: QuizQuestion) => {
-      if (q.type === 'degree') {
-        const degree = q.tipKey as number;
-        playChord(q.notes, q.octave);
-        selectChord(degree);
-        return;
-      }
-
-      if (q.sequential) {
-        const voiced = ascendVoicing(q.notes, q.octave);
-        playNote(voiced[0].note, voiced[0].octave);
-        schedule(() => playNote(voiced[1].note, voiced[1].octave), 500);
+    (q: QuizQuestion, notes = q.notes) => {
+      cancelPending();
+      if (q.referenceNotes) {
+        playChord(q.referenceNotes, q.octave);
+        schedule(() => playChord(notes, q.octave), 1200);
+      } else if (q.sequential) {
+        const [first, second] = ascendVoicing(notes, q.octave);
+        playNote(first.note, first.octave);
+        schedule(() => playNote(second.note, second.octave), 500);
       } else {
-        playChord(q.notes, q.octave);
-        const chordRootName = getPreferredRootName(q.notes[0]);
-        const octaveMap = computeVoicingOctaveMap(q.notes, q.octave);
+        playChord(notes, q.octave);
+      }
+    },
+    [playNote, playChord, schedule, cancelPending],
+  );
+
+  const playFirstNote = useCallback(() => {
+    if (!question?.sequential) return;
+    cancelPending();
+    playNote(question.notes[0], question.octave);
+  }, [question, playNote, cancelPending]);
+
+  const reveal = useCallback(
+    (q: QuizQuestion, notes: number[]) => {
+      if (q.type === 'degree') {
+        const field = useAppStore.getState().harmonicField;
+        selectChord(field.findIndex((chord) => chord.notes[0] === notes[0]));
+      } else if (!q.sequential) {
         setHighlightedNotes(
-          q.notes,
+          notes,
           'var(--color-accent)',
-          chordRootName,
-          octaveMap,
+          getPreferredRootName(notes[0]),
+          computeVoicingOctaveMap(notes, q.octave),
         );
       }
     },
-    [playNote, playChord, selectChord, setHighlightedNotes, schedule],
+    [selectChord, setHighlightedNotes],
+  );
+
+  const compare = useCallback(
+    (option: string) => {
+      const notes = question?.optionNotes?.[option];
+      if (!showingResult || !question || !notes) return;
+      reveal(question, notes);
+      playQuestion(question, notes);
+    },
+    [showingResult, question, playQuestion, reveal],
   );
 
   const newQuestion = useCallback(() => {
@@ -91,7 +113,7 @@ export function useQuiz() {
     dispatch({ type: 'questionGenerated', question: q });
     selectChord(null);
 
-    schedule(() => playQuestion(q), 300);
+    playQuestion(q);
   }, [
     mode,
     rootNote,
@@ -99,34 +121,24 @@ export function useQuiz() {
     keyLimited,
     playQuestion,
     selectChord,
-    schedule,
     cancelPending,
   ]);
 
   const replayQuestion = useCallback(() => {
     if (!question) return;
-    cancelPending();
-    if (question.type === 'degree' && question.referenceNotes) {
-      playChord(question.referenceNotes, question.octave);
-      selectChord(0);
-      schedule(() => playQuestion(question), 1200);
-    } else {
-      playQuestion(question);
-    }
-  }, [question, playChord, selectChord, playQuestion, schedule, cancelPending]);
+    if (showingResult) reveal(question, question.notes);
+    playQuestion(question);
+  }, [question, playQuestion, showingResult, reveal]);
 
   const answer = useCallback(
     (selected: string) => {
       if (!question || showingResult) return;
-
-      const correct = selected === question.correctAnswer;
       dispatch({ type: 'answer', selectedAnswer: selected });
 
-      if (!correct) {
-        schedule(() => playQuestion(question), 800);
-      }
+      // Instrument highlights are feedback. Keep the first listen blind.
+      reveal(question, question.notes);
     },
-    [question, showingResult, playQuestion, schedule],
+    [question, showingResult, reveal],
   );
 
   const changeMode = useCallback(
@@ -138,14 +150,30 @@ export function useQuiz() {
     [selectChord, cancelPending],
   );
 
+  const key =
+    mode === 'degree' || (mode === 'chordId' && keyLimited)
+      ? rootNote + (isMinor ? 12 : 0)
+      : null;
+  const previousKey = useRef(key);
+  useEffect(() => {
+    if (
+      previousKey.current !== key &&
+      previousKey.current !== null &&
+      key !== null
+    )
+      changeMode(mode);
+    previousKey.current = key;
+  }, [key, mode, changeMode]);
+
   const resetScore = useCallback(() => {
     dispatch({ type: 'resetScore' });
   }, []);
 
   const toggleKeyLimited = useCallback(() => {
     cancelPending();
+    selectChord(null);
     dispatch({ type: 'toggleKeyLimited' });
-  }, [cancelPending]);
+  }, [cancelPending, selectChord]);
 
   return {
     mode,
@@ -157,6 +185,8 @@ export function useQuiz() {
     keyLimited,
     newQuestion,
     replayQuestion,
+    playFirstNote,
+    compare,
     answer,
     changeMode,
     resetScore,

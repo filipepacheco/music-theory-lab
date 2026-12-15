@@ -18,12 +18,12 @@ export const INTERVAL_TIPS: Record<number, string> = {
   0: "O uníssono é a mesma nota repetida. É o ponto de partida de tudo.",
   1: "A segunda menor soa tensa e próxima. Pense no tema de Tubarão.",
   2: "A segunda maior é o passo natural da escala. 'Parabéns pra você' começa assim.",
-  3: "A terça menor é o intervalo da tristeza. Define o acorde menor.",
+  3: "A terça menor sobe três semitons. Cante uma terça maior e desça meio tom.",
   4: "A terça maior é brilhante e alegre. Define o acorde maior.",
   5: "A quarta justa é aberta e estável. 'Aquarela do Brasil' começa com uma quarta.",
   6: "O trítono é o intervalo mais instável. Divide a oitava ao meio e cria tensão máxima.",
   7: "A quinta justa é poderosa e neutra. Power chords do rock usam só isso.",
-  8: "A sexta menor tem um caráter melancólico e descendente.",
+  8: "A sexta menor sobe oito semitons. Cante uma quinta justa e suba mais meio tom.",
   9: "A sexta maior é doce e expressiva. Tema de 'My Way' usa esse intervalo.",
   10: "A sétima menor é a base dos acordes dominantes. Blues e jazz vivem nesse intervalo.",
   11: "A sétima maior soa brilhante e moderna. Muito usada em bossa nova e jazz.",
@@ -42,17 +42,17 @@ export const CHORD_TYPE_TIPS: Record<string, string> = {
 };
 
 export const DEGREE_TIPS: Record<number, string> = {
-  0: "Você acertou o I grau! A tônica é o centro gravitacional - tudo resolve aqui.",
+  0: "A tônica é o centro gravitacional - tudo resolve aqui.",
   1: "O ii grau é subdominante. Prepara o V e forma a progressão ii-V-I, a mais importante do jazz.",
   2: "O iii grau tem função de tônica. Sons 'abertos' que lembram o I mas com cor diferente.",
   3: "O IV grau é subdominante. Cria sensação de partida e abertura. 'Sair de casa'.",
   4: "O V grau é dominante. Tensão máxima. O trítono entre a 3ª e 7ª desse acorde pede resolução.",
   5: "O vi grau é a relativa menor. Compartilha notas com o I mas tem uma cor emocional oposta.",
-  6: "O vii grau é dominante (diminuto). Contém o trítono e resolve fortemente no I.",
+  6: "O vii grau é meio-diminuto e tem função dominante. Contém o trítono e resolve fortemente no I.",
 };
 
 export const DEGREE_TIPS_MINOR: Record<number, string> = {
-  0: "Você acertou o i grau! A tônica menor tem sonoridade mais sombria, mas é igualmente o centro gravitacional.",
+  0: "A tônica menor tem sonoridade mais sombria, mas é igualmente o centro gravitacional.",
   1: "O ii grau no menor é meio-diminuto (m7b5). Função subdominante, prepara o V na progressão ii-V-i.",
   2: "O III grau é a relativa maior da tonalidade menor. Um momento de 'luz' dentro do contexto menor.",
   3: "O iv grau é subdominante menor. Cria uma tensão mais escura e melancólica que o IV maior.",
@@ -73,5 +73,5 @@ export const CHORD_ID_TIPS: Record<string, string> = {
   dim7: "Diminuto com 7ª diminuta: quatro terças menores empilhadas, criando um acorde totalmente simétrico. Funciona como V7(b9) sem fundamental. Muito usado como acorde de passagem cromática.",
 };
 
-export const ROMAN_NUMERALS_MAJOR = ["I", "ii", "iii", "IV", "V", "vi", "vii\u00B0"];
+export const ROMAN_NUMERALS_MAJOR = ["I", "ii", "iii", "IV", "V", "vi", "viiø"];
 export const ROMAN_NUMERALS_MINOR = ["i", "ii\u00F8", "III", "iv", "v", "VI", "VII"];

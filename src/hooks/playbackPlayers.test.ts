@@ -9,7 +9,15 @@ const runtime = vi.hoisted(() => ({
   loops: [] as { tick: (time: number) => void; dispose: () => void }[],
   stateWrites: 0,
   context: { state: 'suspended', lookAhead: 0.1 },
-  transport: { bpm: { value: 90 }, position: 0, start: vi.fn(), stop: vi.fn() },
+  transport: {
+    getTicksAtTime: (time: number) => time * 384,
+    scheduleOnce: vi.fn(() => 7),
+    clear: vi.fn(),
+    bpm: { value: 90 },
+    position: 0,
+    start: vi.fn(),
+    stop: vi.fn(),
+  },
   unlock: vi.fn(),
 }));
 
@@ -408,6 +416,48 @@ describe('player playback sessions', () => {
     expect(actions.get('pause')).toBeNull();
   });
 
+  it('resets the clock after unlock and leaves a silent response after four clicks and one groove', async () => {
+    const { useGroovePlayer } = await import('@/hooks/useGroovePlayer');
+    const { useAppStore } = await import('@/store/useAppStore');
+    const { playbackEngine } = await import('@/services/playbackEngine');
+    const groove = {
+      subdivision: '4n' as const,
+      bumbo: [true, false, false, false],
+      caixa: [],
+      chimbal: [],
+    };
+    useAppStore.setState({
+      focusedSectionId: 'verse',
+      structureSections: [
+        { id: 'verse', name: 'Verso', color: 'blue', barIds: [], groove },
+      ],
+    });
+    const player = mount(useGroovePlayer);
+    const hit = vi.spyOn(playbackEngine, 'playGrooveHit');
+    const schedule: number[] = [];
+    // Tone schedules both calls at context time + lookAhead. On a fast
+    // unlock context time hardly changes, but the look-ahead halves.
+    runtime.transport.stop.mockImplementationOnce(() =>
+      schedule.push(runtime.context.lookAhead),
+    );
+    runtime.transport.start.mockImplementationOnce(() =>
+      schedule.push(runtime.context.lookAhead),
+    );
+    await player.play(groove, 120, 'echo');
+    expect(schedule).toEqual([0.05, 0.05]);
+    const loop = runtime.loops[runtime.loops.length - 1];
+    for (let i = 0; i <= 288; i++) loop.tick(i);
+    expect(hit.mock.calls).toEqual([
+      ['chimbal', 0],
+      ['chimbal', 24],
+      ['chimbal', 48],
+      ['chimbal', 72],
+      ['bumbo', 96],
+      ['bumbo', 288],
+    ]);
+    player.stop();
+  });
+
   it('releases the metronome on groove takeover and the groove on stop', async () => {
     const { useMetronome } = await import('@/hooks/useMetronome');
     const { useGroovePlayer } = await import('@/hooks/useGroovePlayer');
@@ -456,5 +506,95 @@ describe('player playback sessions', () => {
     expect(request).toHaveBeenCalledTimes(2);
     player.stop();
     expect(release).toHaveBeenCalledTimes(2);
+  });
+
+  it('switches examples on one tap and resets the song from the global stop', async () => {
+    const { useStepPlayer } = await import('@/hooks/useStepPlayer');
+    const { useMetronome } = await import('@/hooks/useMetronome');
+    const { useAppStore } = await import('@/store/useAppStore');
+    const header = mount(useMetronome);
+    const song = mount(() =>
+      useStepPlayer({
+        id: 'first',
+        steps: [{ degree: 0, label: 'I' }],
+        mode: 'major',
+        presetId: 'piano',
+        bpm: 90,
+      }),
+    );
+    await song.play();
+    await song.play({ id: 'second' });
+    expect(useAppStore.getState().playingProgression?.id).toBe('second');
+    header.toggle();
+    expect(useAppStore.getState().playingProgression).toBeNull();
+    await song.play();
+    expect(useAppStore.getState().playingProgression?.id).toBe('first');
+    expect(runtime.loops).toHaveLength(3);
+  });
+
+  it.each(['starting', 'playing'])(
+    'preempts a %s groove when the user starts the metronome',
+    async (phase) => {
+      const { useMetronome } = await import('@/hooks/useMetronome');
+      const { useGroovePlayer } = await import('@/hooks/useGroovePlayer');
+      const { useAppStore } = await import('@/store/useAppStore');
+      const groove = {
+        subdivision: '4n' as const,
+        bumbo: [true, false, false, false],
+        caixa: [],
+        chimbal: [],
+      };
+      useAppStore.setState({
+        bpm: 90,
+        focusedSectionId: 'verse',
+        structureSections: [
+          { id: 'verse', name: 'Verso', color: 'blue', barIds: [], groove },
+        ],
+      });
+      const player = mount(useGroovePlayer);
+      const metronome = mount(useMetronome);
+      const starting = player.play(groove, 125);
+      if (phase === 'playing') await starting;
+      await metronome.start();
+      await starting;
+      const latest = runtime.loops.length - 1;
+      expect(latest).toBe(phase === 'playing' ? 1 : 0);
+      if (phase === 'playing') {
+        runtime.loops[0].tick(0);
+        expect(runtime.draw).toHaveLength(0);
+      }
+      runtime.transport.stop.mockClear();
+      player.stop();
+      expect(runtime.transport.stop).not.toHaveBeenCalled();
+      expect(runtime.transport.bpm.value).toBe(90);
+      runtime.loops[latest].tick(1);
+      runtime.draw.shift()!();
+      expect(useAppStore.getState().currentBeat).toBe(0);
+    },
+  );
+
+  it('cancels a delayed chord before it reaches the sampler', async () => {
+    const { useStepPlayer } = await import('@/hooks/useStepPlayer');
+    const { playbackEngine } = await import('@/services/playbackEngine');
+    const chord = vi.spyOn(playbackEngine, 'playChord');
+    const song = mount(() =>
+      useStepPlayer({
+        id: 'offbeat',
+        steps: [{ degree: 0, label: 'I', offsetEighths: 1 }],
+        mode: 'major',
+        presetId: 'piano',
+        bpm: 90,
+      }),
+    );
+    await song.play();
+    runtime.loops[0].tick(0);
+    expect(runtime.transport.scheduleOnce).toHaveBeenCalledWith(
+      expect.any(Function),
+      '96i',
+    );
+    expect(chord).not.toHaveBeenCalled();
+    song.stop();
+    expect(runtime.transport.clear).toHaveBeenCalledWith(7);
+    chord.mockRestore();
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import BassNeck from '@/components/instruments/BassNeck';
-import { resolveLibraryChordAt } from '@/domain/libraryChordSync';
+import Button from '@/components/shared/Button';
+import RecordingChart from '@/components/library/RecordingChart';
 import {
   createLibraryAnnotation,
   type LibraryAnnotationDocument,
@@ -12,13 +12,10 @@ import {
 } from '@/hooks/useLibraryAudioSource';
 import { savedLibrary } from '@/services/savedLibrary';
 import {
-  barIndexAtSeconds,
   buildChordChartBars,
-  collapseChartCells,
   fetchTrackAnalyses,
   formatDuration,
   groupBarsBySection,
-  sectionColorVar,
   sectionBoundaryBars,
   sectionIndexAtSeconds,
   type BeatAnalysisJson,
@@ -27,7 +24,6 @@ import {
   type KeyAnalysisJson,
   type LibraryIndexEntry,
   type SectionAnalysisJson,
-  type SectionGroup,
 } from './libraryData';
 import LibraryPlayer from './LibraryPlayer';
 import LibraryRejectedBoundaryReview from '@/components/library/LibraryRejectedBoundaryReview';
@@ -54,7 +50,8 @@ const NO_SECTIONS: never[] = [];
 
 export default function LibraryTrackDetail({ track }: Props) {
   const [data, setData] = useState<DetailData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [annotation, setAnnotation] =
     useState<LibraryAnnotationDocument | null>(null);
   const [annotationError, setAnnotationError] = useState<string | null>(null);
@@ -65,17 +62,17 @@ export default function LibraryTrackDetail({ track }: Props) {
   useEffect(() => {
     const controller = new AbortController();
     setData(null);
-    setError(null);
+    setError(false);
     setShowRejectedSuggestions(false);
     fetchTrackAnalyses(track, controller.signal)
-      .then(setData)
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = err instanceof Error ? err.message : String(err);
-        setError(message);
+      .then((analysis) => {
+        if (!controller.signal.aborted) setData(analysis);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
       });
     return () => controller.abort();
-  }, [track]);
+  }, [track, attempt]);
 
   const audioUrl = audioSource.status === 'ready' ? audioSource.url : null;
 
@@ -115,9 +112,10 @@ export default function LibraryTrackDetail({ track }: Props) {
     [bars, data?.beat.beats, data?.section],
   );
 
-  const activeBarIndex = useMemo(
-    () => (audio.playing ? barIndexAtSeconds(bars, audio.currentSeconds) : -1),
-    [audio.playing, audio.currentSeconds, bars],
+  const starts = useMemo(() => bars.map((b) => b.startSeconds), [bars]);
+  const beats = useMemo(
+    () => data?.beat.beats.map((b) => b.time_seconds),
+    [data],
   );
 
   const activeSectionIndex = useMemo(
@@ -191,19 +189,10 @@ export default function LibraryTrackDetail({ track }: Props) {
     setShowRejectedSuggestions(false);
   };
 
-  const seek = audioUrl && audio.ready ? audio.seek : null;
-
-  const activeChord = useMemo(
-    () =>
-      resolveLibraryChordAt(
-        data?.chord.segments ?? [],
-        audioUrl && audio.ready ? audio.currentSeconds : Number.NaN,
-      ),
-    [audio.currentSeconds, audio.ready, audioUrl, data?.chord.segments],
-  );
-
   return (
-    <section className="flex min-w-0 flex-col gap-4">
+    <section
+      className={`flex min-w-0 flex-col gap-4 ${audio.ready ? 'pb-20' : ''}`}
+    >
       <header>
         <h3 className="font-heading text-base text-text-primary">
           {track.title}
@@ -226,7 +215,18 @@ export default function LibraryTrackDetail({ track }: Props) {
         <Stat label="Compassos" value={String(track.downbeat_count)} />
       </dl>
 
-      {audioUrl && <LibraryPlayer audio={audio} title={track.title} />}
+      {audioUrl && (
+        <LibraryPlayer
+          floating
+          key={track.source_sha256}
+          practiceKey={track.source_sha256}
+          starts={starts}
+          beats={beats}
+          bpm={track.detected_tempo_bpm}
+          audio={audio}
+          title={track.title}
+        />
+      )}
 
       <LocalAudioAttachment
         fileName={
@@ -237,9 +237,15 @@ export default function LibraryTrackDetail({ track }: Props) {
       />
 
       {error && (
-        <p className="text-sm text-danger">
-          Falha ao carregar detalhes: {error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <p className="text-meta text-danger">
+            Não foi possível carregar a cifra. Verifique sua conexão e tente de
+            novo.
+          </p>
+          <Button className="min-h-11" onClick={() => setAttempt((n) => n + 1)}>
+            Recarregar cifra
+          </Button>
+        </div>
       )}
 
       {!data && !error && (
@@ -248,28 +254,13 @@ export default function LibraryTrackDetail({ track }: Props) {
 
       {data && (
         <div className="flex flex-col gap-5">
-          <div className="border border-border-default bg-bg-card p-3 sm:p-4">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="font-heading text-sm text-text-secondary">
-                Braço sincronizado
-              </h4>
-              <p className="font-heading text-sm text-text-primary tabular-nums">
-                {activeChord.text
-                  ? `Acorde atual: ${activeChord.text}`
-                  : 'Nenhum acorde ativo'}
-              </p>
-            </div>
-            <BassNeck
-              highlight={{
-                pitchClasses: activeChord.pitchClasses,
-                rootPitchClass: activeChord.rootPitchClass,
-              }}
-            />
-            <p className="mt-2 text-small text-text-muted">
-              A fundamental aparece em âmbar; as demais notas do acorde, em
-              verde.
-            </p>
-          </div>
+          <RecordingChart
+            bars={bars}
+            groups={sectionGroups}
+            starts={starts}
+            segments={data.chord.segments}
+            audio={audio}
+          />
 
           {annotation && (
             <div className="flex flex-col gap-2">
@@ -310,40 +301,6 @@ export default function LibraryTrackDetail({ track }: Props) {
           {annotationError && !annotation && (
             <p className="text-small text-danger">{annotationError}</p>
           )}
-
-          <div className="flex flex-col gap-2">
-            <h4 className="font-heading text-sm text-text-secondary">
-              Cifra por compasso
-            </h4>
-
-            {sectionGroups.length > 0 ? (
-              <div className="flex flex-col gap-3">
-                {sectionGroups.map((group) => (
-                  <SectionBlock
-                    key={group.index}
-                    group={group}
-                    isActive={group.index === activeSectionIndex}
-                    activeBarIndex={activeBarIndex}
-                    onSeek={seek}
-                  />
-                ))}
-              </div>
-            ) : (
-              <ChordCells
-                bars={bars}
-                activeBarIndex={activeBarIndex}
-                onSeek={seek}
-              />
-            )}
-
-            <p className="text-small text-text-muted">
-              Um bloco = um compasso, agrupado a partir do down-beat detectado.
-              Compassos seguidos sem acorde detectado viram um bloco só.
-              {seek
-                ? ' Clique num bloco para saltar a reprodução até ele.'
-                : ''}
-            </p>
-          </div>
         </div>
       )}
     </section>
@@ -382,7 +339,7 @@ function LocalAudioAttachment({
         <p className="text-xs text-text-secondary">
           {fileName
             ? `Áudio local: ${fileName}`
-            : 'O áudio original ainda não está vinculado a esta análise.'}
+            : 'Nenhum arquivo local vinculado a esta análise.'}
         </p>
         <p className="text-small text-text-muted">
           O arquivo permanece somente neste navegador e não é enviado para a
@@ -391,22 +348,22 @@ function LocalAudioAttachment({
       </div>
       <label
         htmlFor={inputId}
-        className="font-heading text-xs px-3 py-1.5 bg-bg-tertiary text-text-primary hover:bg-accent hover:text-on-accent cursor-pointer"
+        className="relative inline-flex items-center min-h-11 font-heading text-xs px-3 py-1.5 bg-bg-tertiary text-text-primary hover:bg-accent hover:text-on-accent cursor-pointer focus-within:outline"
       >
         {fileName ? 'Trocar arquivo local' : 'Vincular áudio original'}
+        <input
+          id={inputId}
+          type="file"
+          accept="audio/*"
+          disabled={status === 'checking'}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void onSelect(file);
+          }}
+        />
       </label>
-      <input
-        id={inputId}
-        type="file"
-        accept="audio/*"
-        disabled={status === 'checking'}
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) void onSelect(file);
-        }}
-      />
       {message && (
         <p
           role={isError ? 'alert' : 'status'}
@@ -417,130 +374,6 @@ function LocalAudioAttachment({
           {message}
         </p>
       )}
-    </div>
-  );
-}
-
-function SectionBlock({
-  group,
-  isActive,
-  activeBarIndex,
-  onSeek,
-}: {
-  group: SectionGroup;
-  isActive: boolean;
-  activeBarIndex: number;
-  onSeek: ((seconds: number) => void) | null;
-}) {
-  const color = sectionColorVar(group.colorIndex);
-  return (
-    <div
-      className="flex flex-col gap-1.5 pl-2.5"
-      style={{ borderLeft: `3px solid ${color}` }}
-    >
-      <div className="flex items-baseline gap-2 flex-wrap">
-        <span
-          className={`font-heading text-sm ${
-            isActive ? 'text-text-primary' : 'text-text-secondary'
-          }`}
-        >
-          Trecho {group.section.label}
-        </span>
-        {group.occurrenceTotal > 1 && (
-          <span className="text-small text-text-muted">
-            {group.occurrence}ª de {group.occurrenceTotal}
-          </span>
-        )}
-        <span className="text-small text-text-muted ml-auto tabular-nums">
-          {formatDuration(group.section.start_seconds)}–
-          {formatDuration(group.section.end_seconds)}
-          {group.bars.length > 0 &&
-            ` · ${group.bars.length} ${
-              group.bars.length === 1 ? 'compasso' : 'compassos'
-            }`}
-        </span>
-      </div>
-      {group.bars.length > 0 ? (
-        <ChordCells
-          bars={group.bars}
-          activeBarIndex={activeBarIndex}
-          onSeek={onSeek}
-        />
-      ) : (
-        <p className="text-small text-text-muted">
-          Trecho curto demais para conter um compasso inteiro.
-        </p>
-      )}
-    </div>
-  );
-}
-
-const CELL_WIDTH_REM = 4;
-const MAX_COLLAPSED_SPAN = 3;
-
-function ChordCells({
-  bars,
-  activeBarIndex,
-  onSeek,
-}: {
-  bars: ChordChartBar[];
-  activeBarIndex: number;
-  onSeek: ((seconds: number) => void) | null;
-}) {
-  const cells = useMemo(() => collapseChartCells(bars), [bars]);
-
-  return (
-    <div className="flex flex-wrap gap-1">
-      {cells.map((cell) => {
-        const isActive = cell.bars.some((b) => b.index === activeBarIndex);
-        const widthUnits = Math.min(cell.span, MAX_COLLAPSED_SPAN);
-        const className = [
-          'border px-2 py-1 flex flex-col items-start justify-center',
-          'text-left leading-tight',
-          isActive
-            ? 'border-live bg-live-tint'
-            : 'border-border-default bg-bg-card',
-          onSeek
-            ? 'hover:border-text-primary cursor-pointer'
-            : 'cursor-default',
-        ].join(' ');
-        return (
-          <button
-            key={cell.bars[0].index}
-            type="button"
-            onClick={onSeek ? () => onSeek(cell.startSeconds) : undefined}
-            disabled={onSeek === null}
-            title={`${cell.chord} · ${formatDuration(
-              cell.startSeconds,
-            )}–${formatDuration(cell.endSeconds)}`}
-            className={className}
-            style={{
-              width: `calc(${widthUnits} * ${CELL_WIDTH_REM}rem + ${
-                widthUnits - 1
-              } * 0.25rem)`,
-            }}
-          >
-            <span className="flex items-baseline gap-1">
-              <span className="font-heading text-sm text-text-primary">
-                {cell.chord}
-              </span>
-              {cell.romanNumeral && (
-                <span className="font-heading text-micro text-text-secondary">
-                  {cell.romanNumeral}
-                </span>
-              )}
-              {cell.span > 1 && (
-                <span className="font-heading text-micro text-text-secondary">
-                  ×{cell.span}
-                </span>
-              )}
-            </span>
-            <span className="text-micro text-text-muted tabular-nums">
-              {formatDuration(cell.startSeconds)}
-            </span>
-          </button>
-        );
-      })}
     </div>
   );
 }

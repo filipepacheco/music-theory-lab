@@ -23,11 +23,11 @@ function IconCampo() {
   );
 }
 
-function IconProgr() {
+function IconLibrary() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
       <path
-        d="M4 10h3l2-5 2 10 2-5h3"
+        d="M3 4v12M7 4v12M11 4v12M14 4l3 12"
         stroke="currentColor"
         strokeWidth="1.5"
       />
@@ -74,7 +74,7 @@ const TAB_CLASS =
 const MAIN_TABS: { id: ActiveModule; label: string; Icon: typeof IconCampo }[] =
   [
     { id: 'harmonicField', label: 'Campo', Icon: IconCampo },
-    { id: 'progressions', label: 'Progr.', Icon: IconProgr },
+    { id: 'library', label: 'Biblioteca', Icon: IconLibrary },
     { id: 'scales', label: 'Escalas', Icon: IconEscalas },
     { id: 'quiz', label: 'Quiz', Icon: IconQuiz },
   ];
@@ -82,7 +82,7 @@ const MAIN_TABS: { id: ActiveModule; label: string; Icon: typeof IconCampo }[] =
 const MORE_TABS: { id: ActiveModule; label: string }[] = [
   { id: 'transcription', label: 'Transcrição' },
   { id: 'structure', label: 'Estrutura' },
-  { id: 'library', label: 'Biblioteca' },
+  { id: 'progressions', label: 'Progressões' },
 ];
 
 export default function BottomNav() {

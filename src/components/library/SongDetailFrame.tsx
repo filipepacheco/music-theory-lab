@@ -273,7 +273,15 @@ export default function SongDetailFrame<L>({
 
       {panels}
 
-      {hasPlayer && <LibraryPlayer audio={audio} title={chart.title} />}
+      {hasPlayer && (
+        <LibraryPlayer
+          audio={audio}
+          title={chart.title}
+          practiceKey={chartId}
+          starts={chart.bars.map((b) => b.startTime)}
+          bpm={chart.averageTempoBpm}
+        />
+      )}
       {playerPanels}
 
       <LinkedRecording

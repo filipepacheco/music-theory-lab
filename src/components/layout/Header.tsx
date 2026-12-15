@@ -10,7 +10,7 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-30 flex items-center px-4 sm:px-6 lg:px-8 py-2 border-b border-border-default bg-bg-primary">
-      <div className="flex items-center gap-4 w-full min-w-0">
+      <div className="flex items-center gap-3 w-full min-w-0 sm:flex-wrap xl:flex-nowrap">
         <div className="flex items-center gap-[1ch] shrink-0">
           <span
             aria-hidden
@@ -23,7 +23,7 @@ export default function Header() {
           </h1>
         </div>
 
-        <div className="flex-1 min-w-0 justify-end hidden sm:flex">
+        <div className="min-w-0 hidden sm:flex sm:order-last sm:w-full xl:w-auto xl:order-none xl:flex-1 xl:justify-end">
           <ModuleNav />
         </div>
 
@@ -38,7 +38,7 @@ export default function Header() {
 
         <Button
           onClick={toggleTheme}
-          className="shrink-0"
+          className="shrink-0 sm:ml-auto"
           aria-label={theme === 'dark' ? 'Modo claro' : 'Modo escuro'}
           title={theme === 'dark' ? 'Modo claro' : 'Modo escuro'}
         >

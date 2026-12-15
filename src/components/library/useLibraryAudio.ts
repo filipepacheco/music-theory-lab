@@ -1,14 +1,22 @@
+import type { PracticeLoop } from '@/domain/practiceLoop';
 import { playbackSession } from '@/services/playbackSession';
 import { useEffect, useRef, useState } from 'react';
 import type { BassMixMode } from '@/domain/bassMix';
 import { createBassMixGraph, type BassMixGraph } from '@/services/bassMixGraph';
 import {
   createLibraryAudioSession,
-  type LibraryAudioSession,
   type LibraryAudioState,
 } from '@/services/libraryAudioSession';
 
 export interface LibraryAudio {
+  error?: string;
+  practice?: {
+    rate: number;
+    loop: PracticeLoop | null;
+    pass: number;
+    setLoop(loop: PracticeLoop | null): void;
+    setRate(rate: number): void;
+  };
   ready: boolean;
   playing: boolean;
   currentSeconds: number;
@@ -34,12 +42,27 @@ export function useLibraryAudio(
     duration: 0,
     currentSeconds: 0,
   });
-  const sessionRef = useRef<LibraryAudioSession | null>(null);
+  const sessionRef = useRef<ReturnType<
+    typeof createLibraryAudioSession
+  > | null>(null);
   const mediaRef = useRef<HTMLAudioElement | null>(null);
   const graphRef = useRef<BassMixGraph | null>(null);
   const mixMode = typeof bassMix === 'object' ? bassMix.mode : 'full';
   const title = typeof bassMix === 'string' ? bassMix : mediaTitle;
   const crossoverHz = typeof bassMix === 'object' ? bassMix.crossoverHz : 0;
+
+  const resumeMix = () => {
+    const graph = graphRef.current;
+    if (!graph) return;
+    void graph.resume().catch(() => {
+      if (graphRef.current !== graph) return;
+      sessionRef.current?.pause();
+      setState((previous) => ({
+        ...previous,
+        error: 'O áudio foi interrompido. Toque novamente para retomar.',
+      }));
+    });
+  };
 
   useEffect(() => {
     setState({
@@ -62,7 +85,7 @@ export function useLibraryAudio(
     const closeMedia = playbackSession.openLibrary({
       title,
       play: async () => {
-        void graphRef.current?.resume();
+        resumeMix();
         await session.play().catch(() => {});
       },
       pause: () => session.pause(),
@@ -99,13 +122,20 @@ export function useLibraryAudio(
     graphRef.current.apply(mixMode, crossoverHz);
     // Once routed through the graph the element is silent while the context
     // is suspended, so a mix switched on mid-song must wake it.
-    if (!media.paused) void graphRef.current.resume();
-  }, [url, mixMode, crossoverHz]);
+    if (!media.paused) resumeMix();
+  }, [url, title, mixMode, crossoverHz]);
 
   return {
     ...state,
+    practice: {
+      rate: state.rate ?? 1,
+      pass: state.pass ?? 1,
+      loop: state.loop ?? null,
+      setLoop: (loop) => sessionRef.current?.setLoop(loop),
+      setRate: (rate) => sessionRef.current?.setRate(rate),
+    },
     play: async () => {
-      void graphRef.current?.resume();
+      resumeMix();
       await sessionRef.current?.play().catch(() => {});
     },
     pause: () => sessionRef.current?.pause(),
