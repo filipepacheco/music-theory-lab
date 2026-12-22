@@ -88,7 +88,7 @@ export default function RocksmithChartList({
               : 'hover:bg-accent hover:text-on-accent cursor-pointer'
           }`}
         >
-          Importar .psarc / .mid / .gp
+          Importar arquivo de música
         </label>
         <input
           id={inputId}
@@ -195,9 +195,9 @@ export default function RocksmithChartList({
 
         {allSongs.length === 0 ? (
           <p className="text-small text-text-muted">
-            Importe Rocksmith 2014 (.psarc), MIDI (.mid) ou Guitar Pro 7/8 (.gp)
-            para ver a linha de baixo compasso a compasso, tocando junto com a
-            música.
+            Importe Rocksmith 2014 (.psarc), MIDI (.mid), Guitar Pro 7/8 (.gp)
+            ou bateria do Rock Band 3 (.rb3con) para praticar compasso a
+            compasso.
           </p>
         ) : songs.length === 0 ? (
           <div role="status" className="flex flex-col items-start gap-1">

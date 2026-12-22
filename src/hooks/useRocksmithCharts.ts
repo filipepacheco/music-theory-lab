@@ -15,13 +15,23 @@ export type RocksmithImportStatus =
 async function loadImporter(file: File) {
   const format = importFormat(file.name);
   if (!format)
-    throw new Error('Selecione um arquivo .gp, .psarc, .mid ou .midi.');
+    throw new Error(
+      'Selecione um arquivo .gp, .psarc, .mid, .midi ou .rb3con.',
+    );
   if (format === 'gp') {
     const { importGpChart, gpChartImportErrorMessage } =
       await import('@/services/gp/importGpChart');
     return {
       importCharts: importGpChart,
       importErrorMessage: gpChartImportErrorMessage,
+    };
+  }
+  if (format === 'rb3con') {
+    const { importRb3con, rb3conImportErrorMessage } =
+      await import('@/services/rb3con/importRb3con');
+    return {
+      importCharts: importRb3con,
+      importErrorMessage: rb3conImportErrorMessage,
     };
   }
   if (format === 'midi') {
@@ -190,7 +200,7 @@ export function useRocksmithCharts() {
           message:
             error instanceof DOMException
               ? 'Não foi possível salvar a importação neste navegador.'
-              : `${importErrorMessage(error)} Tipos aceitos: .gp, .psarc, .mid ou .midi.`,
+              : `${importErrorMessage(error)} Tipos aceitos: .gp, .psarc, .mid, .midi ou .rb3con.`,
         });
         return null;
       }
