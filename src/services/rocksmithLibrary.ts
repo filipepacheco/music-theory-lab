@@ -29,7 +29,7 @@ export interface StoredChartAudio {
   chartId: string;
   fileName: string;
   blob: Blob;
-  origin: 'psarc' | 'local';
+  origin: 'psarc' | 'rb3con' | 'local';
 }
 
 export interface RocksmithLibraryRepository {
@@ -183,7 +183,13 @@ export function createIndexedDbRocksmithLibrary(
           updatedAt: new Date().toISOString(),
           chart,
         });
-        if (audio) transaction.objectStore(AUDIO_STORE).put(audio);
+        if (audio) {
+          const store = transaction.objectStore(AUDIO_STORE);
+          const alreadyLinked =
+            audio.origin === 'rb3con' &&
+            (await requestResult(store.getKey(chart.id))) !== undefined;
+          if (!alreadyLinked) store.put(audio);
+        }
         await transactionComplete(transaction);
       }),
 

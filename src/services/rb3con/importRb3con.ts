@@ -4,6 +4,7 @@ import { partChartId, sha256Hex } from '@/services/chartId';
 import { gameMidiSections } from '@/services/midi/gameMidiSections';
 import { metadataFromFileName } from '@/services/midi/importMidi';
 import { parseMidi, type MidiNote } from '@/services/midi/midiFile';
+import { moggPlaybackAudio } from './moggAudio';
 import { readConPackage } from './stfs';
 
 const DIFFICULTIES = [96, 84, 72, 60];
@@ -21,7 +22,10 @@ export function rb3conImportErrorMessage(error: unknown): string {
 export async function importRb3con(
   file: Blob & { name: string },
   now = new Date(),
-): Promise<{ charts: DrumChart[]; audio: null }> {
+): Promise<{
+  charts: DrumChart[];
+  audio: { blob: Blob; fileName: string; origin: 'rb3con' } | null;
+}> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const archive = readConPackage(bytes);
   const midis = archive.files.filter((entry) => entry.name.endsWith('.mid'));
@@ -52,8 +56,8 @@ export async function importRb3con(
   const metadata = metadataFromFileName(
     file.name.replace(/(?:[._]rb3con|\.con)$/i, ''),
   );
-  if (dta) {
-    const data = new TextDecoder('latin1').decode(archive.read(dta));
+  const data = dta ? new TextDecoder('latin1').decode(archive.read(dta)) : '';
+  if (data) {
     metadata.title = stringField(data, 'name') ?? metadata.title;
     metadata.artist = stringField(data, 'artist') ?? '';
     metadata.album = stringField(data, 'album_name') ?? '';
@@ -70,7 +74,24 @@ export async function importRb3con(
     midi,
   });
   if (!chart) throw new Error('empty drums');
-  return { charts: [chart], audio: null };
+  const moggName = midis[0].name.replace(/\.mid$/, '.mogg');
+  const mogg = archive.files.find(
+    (entry) => entry.parent === midis[0].parent && entry.name === moggName,
+  );
+  let blob: Blob | null = null;
+  if (mogg) {
+    try {
+      blob = await moggPlaybackAudio(archive.read(mogg), data);
+    } catch {
+      // A missing or unreadable recording should not prevent chart practice.
+    }
+  }
+  return {
+    charts: [chart],
+    audio: blob
+      ? { blob, fileName: `${chart.title}.wav`, origin: 'rb3con' }
+      : null,
+  };
 }
 
 function mapDrums(notes: MidiNote[], base: number): MidiNote[] {

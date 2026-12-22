@@ -730,7 +730,7 @@ function LinkedRecording({
           {state.status === 'loading'
             ? 'Carregando áudio…'
             : ready
-              ? ready.origin === 'psarc'
+              ? ready.origin !== 'local'
                 ? `Áudio extraído do pacote: ${ready.fileName}`
                 : `Áudio local: ${ready.fileName}`
               : missingNote}{' '}
