@@ -28,7 +28,16 @@ export interface MidiFile {
   endTick: number;
 }
 
-export function parseMidi(bytes: Uint8Array): MidiFile {
+export interface MidiTrack {
+  name: string;
+  notes: MidiNote[];
+  textEvents: { tick: number; text: string }[];
+}
+
+export function parseMidi(
+  bytes: Uint8Array,
+  onTrack?: (track: MidiTrack) => void,
+): MidiFile {
   if (bytes.length < 14 || ascii(bytes, 0) !== 'MThd') {
     throw new MidiError('not-midi');
   }
@@ -54,7 +63,12 @@ export function parseMidi(bytes: Uint8Array): MidiFile {
   while (offset + 8 <= bytes.length) {
     const end = Math.min(bytes.length, offset + 8 + view.getUint32(offset + 4));
     if (ascii(bytes, offset) === 'MTrk') {
-      readTrack(bytes.subarray(offset + 8, end), midi, currentPrograms);
+      readTrack(
+        bytes.subarray(offset + 8, end),
+        midi,
+        currentPrograms,
+        onTrack,
+      );
     }
     offset = end;
   }
@@ -70,7 +84,10 @@ function readTrack(
   data: Uint8Array,
   midi: MidiFile,
   currentPrograms: number[],
+  onTrack?: (track: MidiTrack) => void,
 ): void {
+  const firstNote = midi.notes.length;
+  const track: MidiTrack = { name: '', notes: [], textEvents: [] };
   let position = 0;
   let tick = 0;
   let status = 0;
@@ -109,7 +126,11 @@ function readTrack(
       if (payload.length < length) throw new MidiError('corrupt');
       position += length;
       if (type === 0x2f) break;
-      if (type === 0x51 && length >= 3) {
+      if (onTrack && type === 0x03) {
+        track.name = decodeText(payload).trim();
+      } else if (onTrack && type === 0x01) {
+        track.textEvents.push({ tick, text: decodeText(payload).trim() });
+      } else if (type === 0x51 && length >= 3) {
         midi.tempos.push({
           tick,
           microsPerQuarter: (payload[0] << 16) | (payload[1] << 8) | payload[2],
@@ -127,7 +148,8 @@ function readTrack(
       continue;
     }
     if (status === 0xf0 || status === 0xf7) {
-      position += variableLength();
+      const length = variableLength();
+      position += length;
       continue;
     }
     if (status >= 0xf0) {
@@ -171,6 +193,10 @@ function readTrack(
   // A note left hanging rings until its track ends.
   for (const note of sounding) note.endTick = tick;
   midi.endTick = Math.max(midi.endTick, tick);
+  if (onTrack) {
+    track.notes = midi.notes.slice(firstNote);
+    onTrack(track);
+  }
 }
 
 function ascii(bytes: Uint8Array, offset: number): string {

@@ -33,7 +33,7 @@ interface Props {
   linkedChartIds: ReadonlySet<string>;
   importStatus: RocksmithImportStatus;
   onSelect: (song: LibrarySong) => void;
-  onImport: (file: File) => void;
+  onImport: (file: File, companions?: File[]) => void;
 }
 
 function tempoOf(song: LibrarySong): string {
@@ -88,17 +88,19 @@ export default function RocksmithChartList({
               : 'hover:bg-accent hover:text-on-accent cursor-pointer'
           }`}
         >
-          Importar .psarc / .mid / .gp
+          Importar arquivo de música
         </label>
         <input
           id={inputId}
           type="file"
+          multiple
           disabled={importing}
           className="sr-only"
           onChange={(event) => {
-            const file = event.target.files?.[0];
+            const [file, ...companions] = Array.from(event.target.files ?? []);
             event.target.value = '';
-            if (file) onImport(file);
+            if (file && companions.length) onImport(file, companions);
+            else if (file) onImport(file);
           }}
         />
       </div>
@@ -195,9 +197,10 @@ export default function RocksmithChartList({
 
         {allSongs.length === 0 ? (
           <p className="text-small text-text-muted">
-            Importe Rocksmith 2014 (.psarc), MIDI (.mid) ou Guitar Pro 7/8 (.gp)
-            para ver a linha de baixo compasso a compasso, tocando junto com a
-            música.
+            Importe Rocksmith 2014 (.psarc), MIDI (.mid), Guitar Pro 7/8 (.gp)
+            ou bateria do Rock Band 3 (.rb3con) para praticar compasso a
+            compasso. Para Guitar Hero, selecione notes.mid e song.ini juntos.
+            Inclua os arquivos .ogg para ouvir o acompanhamento.
           </p>
         ) : songs.length === 0 ? (
           <div role="status" className="flex flex-col items-start gap-1">

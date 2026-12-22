@@ -12,16 +12,34 @@ export type RocksmithImportStatus =
   | { state: 'imported'; chartId: string; hasAudio: boolean }
   | { state: 'error'; message: string };
 
-async function loadImporter(file: File) {
+async function loadImporter(file: File, companions: File[]) {
+  if (companions.length || file.name.toLowerCase() === 'song.ini') {
+    const { importGuitarHero, guitarHeroImportErrorMessage } =
+      await import('@/services/guitarHero/importGuitarHero');
+    return {
+      importCharts: (source: File) => importGuitarHero([source, ...companions]),
+      importErrorMessage: guitarHeroImportErrorMessage,
+    };
+  }
   const format = importFormat(file.name);
   if (!format)
-    throw new Error('Selecione um arquivo .gp, .psarc, .mid ou .midi.');
+    throw new Error(
+      'Selecione um arquivo .gp, .psarc, .mid, .midi ou .rb3con.',
+    );
   if (format === 'gp') {
     const { importGpChart, gpChartImportErrorMessage } =
       await import('@/services/gp/importGpChart');
     return {
       importCharts: importGpChart,
       importErrorMessage: gpChartImportErrorMessage,
+    };
+  }
+  if (format === 'rb3con') {
+    const { importRb3con, rb3conImportErrorMessage } =
+      await import('@/services/rb3con/importRb3con');
+    return {
+      importCharts: importRb3con,
+      importErrorMessage: rb3conImportErrorMessage,
     };
   }
   if (format === 'midi') {
@@ -37,7 +55,10 @@ async function loadImporter(file: File) {
   return {
     importCharts: async (source: File) => {
       const { chart, audio } = await importPsarc(source);
-      return { charts: [chart], audio };
+      return {
+        charts: [chart],
+        audio: audio && { ...audio, origin: 'psarc' as const },
+      };
     },
     importErrorMessage: psarcImportErrorMessage,
   };
@@ -154,21 +175,19 @@ export function useRocksmithCharts() {
   }, [refresh, synchronize]);
 
   const importFile = useCallback(
-    async (file: File): Promise<Chart | null> => {
+    async (file: File, companions: File[] = []): Promise<Chart | null> => {
       setImportStatus({ state: 'importing', fileName: file.name });
       await new Promise((resolve) => setTimeout(resolve, 30));
       let importErrorMessage: (error: unknown) => string = () =>
         'Não foi possível importar este arquivo.';
       try {
-        const loaded = await loadImporter(file);
+        const loaded = await loadImporter(file, companions);
         importErrorMessage = loaded.importErrorMessage;
         const { charts, audio } = await loaded.importCharts(file);
         const [chart] = charts;
         for (const item of charts) {
           const recording =
-            item === chart && audio
-              ? { chartId: item.id, origin: 'psarc' as const, ...audio }
-              : null;
+            item === chart && audio ? { chartId: item.id, ...audio } : null;
           if (
             !recording &&
             isStoredChart(await rocksmithLibrary.getChart(item.id), item)
@@ -190,7 +209,7 @@ export function useRocksmithCharts() {
           message:
             error instanceof DOMException
               ? 'Não foi possível salvar a importação neste navegador.'
-              : `${importErrorMessage(error)} Tipos aceitos: .gp, .psarc, .mid ou .midi.`,
+              : `${importErrorMessage(error)} Tipos aceitos: .gp, .psarc, .mid, .midi ou .rb3con.`,
         });
         return null;
       }
