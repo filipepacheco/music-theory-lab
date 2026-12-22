@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-06 - A linked recording that will not open
+
+- **Fixed**: when the browser could not open a chart's linked recording (for
+  example an Ogg Vorbis file extracted from a `.psarc` that Firefox rejects),
+  the "Tocar" button stayed disabled with no message. The player now notices
+  the media error, plays the line with the bass synth (or the drum samples),
+  and asks for an MP3 of the same recording. A format the browser says up
+  front it cannot play falls back the same way.
+## 2026-11-16 - Rocksmith audio with the standard codebooks
+
+- **Fixed**: some custom Rocksmith songs (for example "The Man Who Sold the
+  World") imported with no sound. Their song stream needs the standard Vorbis
+  codebooks, and the import always used aoTuV 6.03, so the browser could not
+  decode the audio. The import now decodes the start of the converted audio
+  and falls back to the standard set when the aoTuV output fails. Reimport the
+  `.psarc` file to get the audio of an existing chart.
+
 ## 2026-11-16 - Guitar Pro legato notes and their marks
 
 - **Fixed**: a Guitar Pro import lost the target note of each legato slide

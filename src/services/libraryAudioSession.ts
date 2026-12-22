@@ -5,6 +5,8 @@ export interface LibraryAudioState {
   rate?: number;
   error?: string;
   ready: boolean;
+  /** The element gave up on the source: the browser cannot open or decode it. */
+  failed?: boolean;
   playing: boolean;
   currentSeconds: number;
   duration: number;
@@ -60,6 +62,7 @@ export function createLibraryAudioSession(
   let animationFrame: number | null = null;
   let state: LibraryAudioState = {
     ready: false,
+    failed: false,
     playing: false,
     currentSeconds: 0,
     duration: 0,
@@ -96,6 +99,7 @@ export function createLibraryAudioSession(
         : 0;
     update({
       ready: true,
+      failed: false,
       duration,
       loop: state.loop && validLoop(state.loop, duration) ? state.loop : null,
     });
@@ -207,6 +211,7 @@ export function createLibraryAudioSession(
         stopFrames();
         update({
           ready: false,
+          failed: true,
           playing: false,
           error:
             'Não foi possível ler o áudio. Vincule uma gravação compatível com este navegador.',

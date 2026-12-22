@@ -18,6 +18,8 @@ export interface LibraryAudio {
     setRate(rate: number): void;
   };
   ready: boolean;
+  /** The source could not be opened; only a recording can fail this way. */
+  failed?: boolean;
   playing: boolean;
   currentSeconds: number;
   duration: number;
@@ -38,6 +40,7 @@ export function useLibraryAudio(
 ): LibraryAudio {
   const [state, setState] = useState<LibraryAudioState>({
     ready: false,
+    failed: false,
     playing: false,
     duration: 0,
     currentSeconds: 0,
@@ -67,6 +70,7 @@ export function useLibraryAudio(
   useEffect(() => {
     setState({
       ready: false,
+      failed: false,
       playing: false,
       duration: 0,
       currentSeconds: 0,

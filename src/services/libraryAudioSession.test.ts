@@ -94,6 +94,42 @@ describe('createLibraryAudioSession', () => {
     expect(states.some((state) => state.playing)).toBe(true);
   });
 
+  it('becomes ready once the media element reads the metadata', () => {
+    const media = new FakeMediaElement();
+    const states: Array<{
+      ready: boolean;
+      failed?: boolean;
+      duration: number;
+    }> = [];
+    createLibraryAudioSession(media, (state) => states.push(state));
+
+    media.emit('loadedmetadata');
+
+    expect(states[states.length - 1]).toMatchObject({
+      ready: true,
+      failed: false,
+      duration: 120,
+    });
+  });
+
+  it('reports a failed source instead of waiting for metadata forever', () => {
+    const media = new FakeMediaElement();
+    const states: Array<{
+      ready: boolean;
+      failed?: boolean;
+      playing: boolean;
+    }> = [];
+    createLibraryAudioSession(media, (state) => states.push(state));
+
+    media.emit('error');
+
+    expect(states[states.length - 1]).toMatchObject({
+      ready: false,
+      failed: true,
+      playing: false,
+    });
+  });
+
   it('reads the media clock on every animation frame while playing', () => {
     const media = new FakeMediaElement();
     const clock = new FakeAnimationClock();

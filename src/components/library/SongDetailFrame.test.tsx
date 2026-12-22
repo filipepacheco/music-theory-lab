@@ -95,6 +95,8 @@ function Part({
         state: { status: 'missing' },
         saveError: false,
         onAttach: () => Promise.resolve(),
+        failed: false,
+        fallbackNote: 'o sintetizador toca a linha de baixo',
         missingNote: 'Nenhuma gravação vinculada.',
       }}
       cursor={cursor}
