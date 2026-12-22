@@ -1,6 +1,7 @@
 import type { DrumChart } from '@/domain/drumChart';
 import { DRUM_CHANNEL, midiToDrumChart } from '@/domain/midiDrumChart';
 import { partChartId, sha256Hex } from '@/services/chartId';
+import { gameMidiSections } from '@/services/midi/gameMidiSections';
 import { metadataFromFileName } from '@/services/midi/importMidi';
 import { parseMidi, type MidiNote } from '@/services/midi/midiFile';
 import { readConPackage } from './stfs';
@@ -34,13 +35,7 @@ export async function importRb3con(
   const sections: { tick: number; text: string }[] = [];
   const midi = parseMidi(archive.read(midis[0]), (track) => {
     if (track.name === 'PART DRUMS') drums = track.notes;
-    if (track.name !== 'EVENTS') return;
-    for (const event of track.textEvents) {
-      const match = /^\[(?:section|prc) (.+)\]$/.exec(event.text);
-      if (match) {
-        sections.push({ tick: event.tick, text: match[1].replace(/_/g, ' ') });
-      }
-    }
+    sections.push(...gameMidiSections(track));
   });
   const difficulty = DIFFICULTIES.find((base) =>
     drums.some(({ pitch }) => pitch >= base && pitch <= base + 4),

@@ -209,10 +209,10 @@ export default function LibraryModule() {
       navigate(routeOfChart(song.key, chart.source, chart.part));
   };
 
-  const handleImport = async (file: File) => {
+  const handleImport = async (file: File, companions?: File[]) => {
     setJoinMessage(null);
     const before = summaries;
-    const chart = await importFile(file);
+    const chart = await importFile(file, companions);
     if (chart) {
       const joined = songJoinedByImport(
         before,
@@ -358,7 +358,7 @@ export default function LibraryModule() {
             linkedChartIds={linkedChartIds}
             importStatus={importStatus}
             onSelect={selectSong}
-            onImport={(file) => void handleImport(file)}
+            onImport={(file, companions) => void handleImport(file, companions)}
           />
           {error && (
             <p className="text-sm text-danger">

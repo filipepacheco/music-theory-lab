@@ -19,6 +19,14 @@ it.skipIf(!fixture)('imports a real Rock Band 3 CON package', async () => {
     expect(chart.title).toBe('Start Me Up');
     expect(chart.artist).toBe('The Rolling Stones');
     expect(chart.hits.length).toBeGreaterThan(500);
+    expect(chart.sections.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'Intro',
+        'Chorus 1',
+        'Verse 1',
+        'Outro',
+      ]),
+    );
   }
 });
 
