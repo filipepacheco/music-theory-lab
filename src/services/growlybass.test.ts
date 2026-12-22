@@ -57,6 +57,24 @@ describe('Growlybass sampler', () => {
       );
     },
   );
+  it.each(['stop', 'unmount'])(
+    'silences pending auditions on %s while keeping the cache warm',
+    async (reason) => {
+      const load = vi.fn(async () => 'sample');
+      const play = vi.fn();
+      const sampler = createGrowlybassSampler({ load, play });
+      const controller = new AbortController();
+      const pending = sampler.trigger(28, 0.6, '8n', controller.signal);
+      if (reason === 'stop') sampler.cancelAuditions();
+      else controller.abort();
+      await pending;
+      expect(play).not.toHaveBeenCalled();
+      await sampler.trigger(28);
+      expect(load).toHaveBeenCalledOnce();
+      expect(play).toHaveBeenCalledOnce();
+    },
+  );
+
   it('loads on first trigger and plays from frame zero with 500 ms release', async () => {
     const asset = { decoded: true };
     const load = vi.fn(async () => asset);

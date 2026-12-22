@@ -283,3 +283,132 @@ describe('createLibraryAudioSession', () => {
     );
   });
 });
+
+describe('recording practice', () => {
+  it('restarts at A on the media clock and stops after the selected passes', async () => {
+    const media = new FakeMediaElement();
+    const clock = new FakeAnimationClock();
+    const session = createLibraryAudioSession(media, () => {}, clock);
+    session.setLoop({ start: 2.31, end: 4, repeats: 2 });
+    await session.play();
+    media.emit('play');
+    media.currentTime = 4.03;
+    clock.frame();
+    expect(media.currentTime).toBe(2.31);
+    expect(media.pause).not.toHaveBeenCalled();
+    media.currentTime = 4;
+    clock.frame();
+    expect(media.pause).toHaveBeenCalledOnce();
+    expect(media.currentTime).toBe(2.31);
+  });
+  it('cancels a pending final-bar restart on explicit pause', async () => {
+    const media = Object.assign(new FakeMediaElement(), { ended: false });
+    const session = createLibraryAudioSession(media, () => {});
+    session.setLoop({ start: 115, end: 120, repeats: 0 });
+    await session.play();
+    media.ended = true;
+    media.currentTime = 120;
+    media.emit('pause');
+    media.emit('ended');
+    expect(media.play).toHaveBeenCalledTimes(2);
+    expect(media.currentTime).toBe(115);
+    session.pause();
+    media.currentTime = 120;
+    media.emit('ended');
+    expect(media.play).toHaveBeenCalledTimes(2);
+  });
+  it('preserves pitch and releases a loop on an outside seek', () => {
+    const media = Object.assign(new FakeMediaElement(), {
+      preservesPitch: false,
+      playbackRate: 1,
+    });
+    const update = vi.fn();
+    const session = createLibraryAudioSession(media, update);
+    session.setRate(0.65);
+    expect(media.preservesPitch).toBe(true);
+    expect(media.playbackRate).toBe(0.65);
+    session.setLoop({ start: 12, end: 15, repeats: 0 });
+    session.seek(4);
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ loop: null, currentSeconds: 4 }),
+    );
+  });
+  it('reports a failed play and supports a fresh retry', async () => {
+    const media = new FakeMediaElement();
+    media.play.mockRejectedValueOnce(new Error('blocked'));
+    const update = vi.fn();
+    const session = createLibraryAudioSession(media, update);
+    await session.play();
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playing: false, error: expect.any(String) }),
+    );
+    await session.play();
+    media.emit('play');
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playing: true, error: undefined }),
+    );
+  });
+});
+
+it('releases an invalidated loop if the browser revises duration', () => {
+  const media = new FakeMediaElement();
+  const update = vi.fn();
+  const session = createLibraryAudioSession(media, update);
+  media.emit('loadedmetadata');
+  session.setLoop({ start: 112, end: 120, repeats: 0 });
+  media.duration = 110;
+  media.emit('durationchange');
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ loop: null, duration: 110 }),
+  );
+  session.seek(121);
+  session.seek(Number.NaN);
+  expect(media.currentTime).toBe(110);
+});
+
+it('ignores a delayed pause event and an old play rejection after restart', async () => {
+  const media = Object.assign(new FakeMediaElement(), { paused: false });
+  const update = vi.fn();
+  const session = createLibraryAudioSession(media, update);
+  media.play.mockRejectedValueOnce(new Error('interrupted'));
+  const first = session.play();
+  session.pause();
+  await session.play();
+  media.emit('play');
+  media.emit('pause');
+  await first;
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ playing: true }),
+  );
+});
+
+it('alternates silent responses and returns to full speed without leaving the song muted', async () => {
+  const media = Object.assign(new FakeMediaElement(), {
+    muted: false,
+    playbackRate: 1,
+  });
+  const session = createLibraryAudioSession(media, () => {});
+  session.setRate(0.93);
+  session.setLoop({
+    start: 1,
+    end: 2,
+    repeats: 0,
+    alternate: true,
+    accelerate: true,
+  });
+  await session.play();
+  for (const [muted, rate] of [
+    [true, 0.93],
+    [false, 0.98],
+    [true, 0.98],
+    [false, 1],
+    [true, 1],
+  ]) {
+    media.currentTime = 2;
+    media.emit('timeupdate');
+    expect(media.muted).toBe(muted);
+    expect(media.playbackRate).toBe(rate);
+  }
+  session.seek(10);
+  expect(media.muted).toBe(false);
+});

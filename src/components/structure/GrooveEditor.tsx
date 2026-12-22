@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import type { GrooveMode } from '@/domain/groovePractice';
 import {
   DEFAULT_GROOVE_SUBDIVISION,
   DRUM_PIECES,
@@ -56,6 +58,7 @@ export function GrooveEditor({
   color: string;
   groovePlayer: GroovePlayer;
 }) {
+  const [mode, setMode] = useState<GrooveMode>('loop');
   const toggleGrooveHit = useAppStore((s) => s.toggleGrooveHit);
   const clearGroove = useAppStore((s) => s.clearGroove);
   const setGrooveSubdivision = useAppStore((s) => s.setGrooveSubdivision);
@@ -81,6 +84,7 @@ export function GrooveEditor({
   const isPlaying =
     groovePlayer.isPlaying && groovePlayer.playingSectionId === section.id;
 
+  const position = isPlaying ? groovePlayer.position : null;
   return (
     <div className="flex flex-col gap-2 border-t border-border-default pt-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -93,7 +97,7 @@ export function GrooveEditor({
               if (isPlaying) {
                 groovePlayer.stop();
               } else if (section.groove) {
-                void groovePlayer.play(section.groove, structureBpm);
+                void groovePlayer.play(section.groove, structureBpm, mode);
               }
             }}
             size="sm"
@@ -103,6 +107,16 @@ export function GrooveEditor({
           >
             {isPlaying ? 'Parar' : 'Ouvir groove'}
           </Button>
+          <Select
+            aria-label="Modo de prática"
+            value={mode}
+            disabled={isPlaying}
+            onChange={(e) => setMode(e.target.value as GrooveMode)}
+          >
+            <option value="loop">Repetir</option>
+            <option value="echo">Ouvir e tocar</option>
+            <option value="build">Acelerar de 70% a 100%</option>
+          </Select>
           <span className="lh-label">Groove</span>
           <Select
             value={subdivision}
@@ -124,6 +138,7 @@ export function GrooveEditor({
             ))}
           </Select>
           <Select
+            disabled={isPlaying}
             value={measureCount}
             aria-label="Quantidade de compassos do groove"
             onPointerDown={(e) => e.stopPropagation()}
@@ -157,12 +172,34 @@ export function GrooveEditor({
         </div>
       </div>
 
+      {mode !== 'loop' && (
+        <div className="border-l-2 border-accent pl-3 text-label">
+          <p
+            role="status"
+            className={isPlaying ? 'text-live' : 'text-text-primary'}
+          >
+            {!position
+              ? isPlaying
+                ? 'Preparando áudio…'
+                : 'Conte quatro batidas de chimbal.'
+              : position.phase === 'count'
+                ? `Entrada · ${position.beat} de 4`
+                : `${position.phase === 'listen' ? 'Ouça' : 'Sua vez'} · Rodada ${position.round} · ${position.bpm} BPM`}
+          </p>
+          <p className="text-text-secondary">
+            Ouça {measureCount === 1 ? 'um compasso' : 'dois compassos'} e
+            repita sem a bateria. Mantenha o pulso até o groove voltar.
+            {mode === 'build' &&
+              ' A cada rodada, o andamento sobe 5 pontos percentuais até o original.'}
+          </p>
+        </div>
+      )}
       <div className="flex gap-1">
         <div className="flex flex-col gap-[3px] shrink-0">
           {DRUM_PIECES.map((piece) => (
             <span
               key={piece.id}
-              className="h-4 sm:h-5 w-14 flex items-center font-mono text-small text-text-muted"
+              className="h-6 pointer-coarse:h-8 w-14 flex items-center font-mono text-small text-text-muted"
             >
               {DRUM_NAMES[piece.id]}
             </span>
@@ -205,7 +242,7 @@ export function GrooveEditor({
                               step,
                             );
                           }}
-                          className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 cursor-pointer"
+                          className="w-6 h-6 pointer-coarse:w-8 pointer-coarse:h-8 shrink-0 cursor-pointer"
                           style={{
                             backgroundColor: active
                               ? color

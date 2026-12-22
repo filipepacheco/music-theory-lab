@@ -1,3 +1,4 @@
+import { takeToneClock, stopToneClock } from '@/services/toneClock';
 import { useEffect, useRef, useCallback } from 'react';
 import * as Tone from 'tone';
 import { useAppStore } from '@/store/useAppStore';
@@ -18,18 +19,6 @@ const clickLow = new Tone.MembraneSynth({
   volume: -14,
 }).toDestination();
 
-const scheduledMetronomes = new Map<Tone.Loop, symbol>();
-let metronomeGeneration = 0;
-
-export function stopScheduledMetronomes() {
-  metronomeGeneration++;
-  for (const [loop, player] of scheduledMetronomes) {
-    loop.dispose();
-    playbackSession.stop(player);
-  }
-  scheduledMetronomes.clear();
-}
-
 type BeatCallback = (beat: number, time: number) => void;
 
 export function useMetronome() {
@@ -39,89 +28,70 @@ export function useMetronome() {
   const setIsMetronomeOn = useAppStore((s) => s.setIsMetronomeOn);
   const setCurrentBeat = useAppStore((s) => s.setCurrentBeat);
 
-  const loopRef = useRef<Tone.Loop | null>(null);
-  const sessionId = useRef(Symbol('metronome'));
-  const startToken = useRef(0);
-  const beatRef = useRef(0);
+  const releaseRef = useRef<(() => void) | null>(null);
   const listenersRef = useRef<Set<BeatCallback>>(new Set());
 
   useEffect(() => {
-    Tone.getTransport().bpm.value = bpm;
+    if (releaseRef.current) Tone.getTransport().bpm.value = bpm;
   }, [bpm]);
 
-  const start = useCallback(async () => {
-    stopScheduledMetronomes();
-    const generation = metronomeGeneration;
-    const token = ++startToken.current;
-    if (
-      !(await ensureAudio()) ||
-      generation !== metronomeGeneration ||
-      token !== startToken.current
-    )
-      return false;
-
-    const transport = Tone.getTransport();
-    transport.bpm.value = useAppStore.getState().bpm;
-
-    if (loopRef.current) {
-      scheduledMetronomes.delete(loopRef.current);
-      loopRef.current.dispose();
-    }
-
-    beatRef.current = 0;
-
-    const loop = new Tone.Loop((time) => {
-      if (!scheduledMetronomes.has(loop)) return;
-      const beat = beatRef.current % 4;
-
-      if (beat === 0) {
-        clickHigh.triggerAttackRelease('C5', '32n', time);
-      } else {
-        clickLow.triggerAttackRelease('C4', '32n', time);
+  const start = useCallback(
+    async (onStopped?: () => void) => {
+      const sessionId = Symbol('metronome');
+      const transport = Tone.getTransport();
+      let loop: Tone.Loop | undefined;
+      const release = takeToneClock(() => {
+        releaseRef.current = null;
+        loop?.dispose();
+        playbackSession.stop(sessionId);
+        transport.stop();
+        transport.position = 0;
+        setIsMetronomeOn(false);
+        setCurrentBeat(-1);
+        onStopped?.();
+      });
+      releaseRef.current = release;
+      if (!(await ensureAudio()) || releaseRef.current !== release) {
+        release();
+        return false;
       }
 
-      listenersRef.current.forEach((cb) => cb(beat, time));
+      transport.bpm.value = useAppStore.getState().bpm;
+      let count = 0;
+      loop = new Tone.Loop((time) => {
+        if (releaseRef.current !== release) return;
+        const beat = count++ % 4;
+        if (beat === 0) {
+          clickHigh.triggerAttackRelease('C5', '32n', time);
+        } else {
+          clickLow.triggerAttackRelease('C4', '32n', time);
+        }
 
-      Tone.getDraw().schedule(() => {
-        if (scheduledMetronomes.has(loop)) setCurrentBeat(beat);
-      }, time);
+        listenersRef.current.forEach((cb) => cb(beat, time));
 
-      beatRef.current++;
-    }, '4n');
+        Tone.getDraw().schedule(() => {
+          if (releaseRef.current === release) setCurrentBeat(beat);
+        }, time);
+      }, '4n');
 
-    loopRef.current = loop;
-    scheduledMetronomes.set(loop, sessionId.current);
-    loop.start(0);
-    transport.start();
-    playbackSession.start(sessionId.current);
-    setIsMetronomeOn(true);
-    return true;
-  }, [setIsMetronomeOn, setCurrentBeat]);
+      loop.start(0);
+      transport.start();
+      playbackSession.start(sessionId);
+      setIsMetronomeOn(true);
+      return true;
+    },
+    [setIsMetronomeOn, setCurrentBeat],
+  );
 
-  const stop = useCallback(() => {
-    stopScheduledMetronomes();
-    const transport = Tone.getTransport();
-    transport.stop();
-    transport.position = 0;
-
-    if (loopRef.current) {
-      scheduledMetronomes.delete(loopRef.current);
-      loopRef.current.dispose();
-      loopRef.current = null;
-    }
-
-    beatRef.current = 0;
-    setIsMetronomeOn(false);
-    setCurrentBeat(-1);
-  }, [setIsMetronomeOn, setCurrentBeat]);
+  const stop = useCallback(() => releaseRef.current?.(), []);
 
   const toggle = useCallback(() => {
-    if (isMetronomeOn) {
-      stop();
+    if (useAppStore.getState().isMetronomeOn || releaseRef.current) {
+      stopToneClock();
     } else {
-      start();
+      void start();
     }
-  }, [isMetronomeOn, start, stop]);
+  }, [start]);
 
   const onBeat = useCallback((cb: BeatCallback) => {
     listenersRef.current.add(cb);
@@ -130,16 +100,7 @@ export function useMetronome() {
     };
   }, []);
 
-  useEffect(() => {
-    return () => {
-      startToken.current++;
-      playbackSession.stop(sessionId.current);
-      if (loopRef.current) {
-        scheduledMetronomes.delete(loopRef.current);
-        loopRef.current.dispose();
-      }
-    };
-  }, []);
+  useEffect(() => stop, [stop]);
 
   return { start, stop, toggle, setBpm, bpm, isMetronomeOn, onBeat };
 }
