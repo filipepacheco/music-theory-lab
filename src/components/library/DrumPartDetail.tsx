@@ -7,6 +7,10 @@ import DrumGridBar, {
   DRUM_LABEL_WIDTH,
   DrumRowLabels,
 } from '@/components/library/DrumGridBar';
+import DrumStaffBar, {
+  drumStaffBeatWidth,
+  drumStaffLead,
+} from '@/components/library/DrumStaffBar';
 import SongDetailFrame, {
   songStats,
   type LineStart,
@@ -23,6 +27,7 @@ import {
   drumGridRows,
   type DrumGridMark,
 } from '@/domain/drumGrid';
+import { drumNotation } from '@/domain/drumNotation';
 import { useDrumSamplePlayback } from '@/hooks/useDrumSamplePlayback';
 import {
   grooveChartInput,
@@ -113,6 +118,23 @@ export default function DrumPartDetail({
     () => drumBarDrawing(chart, marks),
     [chart, marks],
   );
+  const pdfBar = useMemo(() => {
+    const notation = drumNotation(chart);
+    return (
+      barIndex: number,
+      { sectionStart, newMeter }: { sectionStart: boolean; newMeter: boolean },
+    ) => {
+      const signs = { clef: sectionStart, meter: newMeter };
+      const bar = notation[barIndex];
+      return {
+        minBeatWidth: drumStaffBeatWidth(bar),
+        leadUnits: drumStaffLead(signs),
+        draw: (beatWidth: number) => (
+          <DrumStaffBar notation={bar} beatWidth={beatWidth} {...signs} />
+        ),
+      };
+    };
+  }, [chart]);
   const lineStart = useMemo(
     (): LineStart<null> => ({
       width: DRUM_LABEL_WIDTH,
@@ -181,6 +203,8 @@ export default function DrumPartDetail({
         />
       )}
       lineStart={lineStart}
+      pdfBarHeader={0}
+      pdfBar={pdfBar}
       legend="Pratos = Pratos de ataque e de condução; Tons = Tons agudo e médio; Pedal = Pedal do chimbal; Outros = Outras peças. Virada: este compasso foge do groove da seção. Cada linha é uma peça, dos pratos (em cima) ao pedal do chimbal (embaixo). A linha cheia marca o tempo e a pontilhada o meio tempo. ● = tambor, ▲ = tom 1, ▼ = tom 2, x = chimbal fechado, o = chimbal aberto, ✱ = ataque, ◇ = condução, (x) = nota fantasma, > = acento."
       dock={{
         label: 'Bateria',

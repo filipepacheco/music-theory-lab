@@ -83,3 +83,10 @@ The circle (`domain/circleOfFifths.ts`):
 - "Marcar repetições" (saved in localStorage): in such a section, a bar with the same tab as the bar right above it is drawn empty under a bar-repeat sign. `barsRepeatingAbove` compares meter, beats, strings, frets, slides, and techniques. Sustain is not drawn, so it is not compared. A bar with no notes never counts.
 - A slur arcs over each hammer-on and pull-off, from the note before it on the same string (from the bar's left edge when that note is in the bar before). A slide writes `/` or `\` after its first fret.
 - "Acompanhar a reprodução" centres the playing bar between the app header and the dock.
+
+## PDF export
+
+- `domain/scorePageLayout.ts` places the bars in two columns. It takes the fewest pages first, then the largest scale. It stops at `SCORE_MIN_SCALE`, where symbols become hard to read, and adds pages instead.
+- `utils/exportLibraryPdf.ts` draws each bar at the beat width that the layout gives it. The bass uses the bar component of the screen (`print: true`).
+- The drums pass `pdfBar` instead: `domain/drumNotation.ts` turns the hits into beams, rests, and tuplets, and `DrumStaffBar` draws them. A hit up to 0.045 beat from a grid place is written on it. The section groove chart shares the beam rules.
+- svg2pdf ignores `paint-order`, misplaces `dominant-baseline`, and prints an unknown Helvetica weight in Times. `preparePdfText` corrects the three. A new text in a bar drawing passes through it.

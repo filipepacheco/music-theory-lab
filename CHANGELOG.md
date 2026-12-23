@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-23 - Biblioteca PDF on one page
+
+- **Added**: "Exportar PDF" in the bass and drum charts of the Biblioteca, for
+  A4 and iPad Air. The bars go in two columns, four to a line where they fit.
+  The export picks the largest drawing that puts the song on one page. A song
+  too long to stay readable on one page takes the fewest pages it needs.
+- The drum PDF uses standard drum notation, with the note places of the section
+  groove chart: beams, rests, tuplets, open hi-hat, ghost notes, and accents.
+  The ride is a diamond. The screen keeps the drum grid.
 ## 2026-12-23 - App version
 
 - **Added**: the footer of each screen shows the version that is running: the

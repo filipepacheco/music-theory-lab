@@ -2,29 +2,41 @@ import jsPDF from 'jspdf';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { svg2pdf } from 'svg2pdf.js';
 import type { ReactNode } from 'react';
+import { layoutScore, type ScoreBox } from '@/domain/scorePageLayout';
 import type { PdfFormat } from './exportStructurePdf';
 
-interface ScoreItem {
-  label: string;
-  drawing?: ReactNode;
+export interface PdfBar {
+  /** Units a beat needs so that its symbols do not touch. */
+  minBeatWidth: number;
+  /** Units before the first beat, for a clef or a meter. */
+  leadUnits?: number;
+  draw: (beatWidth: number) => ReactNode;
 }
-interface ScoreSection {
-  name: string;
-  rowLabels?: ReactNode;
-  items: ScoreItem[];
+interface ScoreRest {
+  label: string;
+  draw?: undefined;
+}
+interface ScoreBar extends PdfBar {
+  label: string;
+  beats: number;
 }
 interface LibraryPdfOptions {
   title: string;
   subtitle: string;
-  heading: string;
-  sections: ScoreSection[];
+  subject: string;
+  /** Units over each drawing for the bar number. */
+  barHeader: number;
+  /** Units of a bar drawing that are not beats. */
+  barPad: number;
+  sections: { name: string; items: (ScoreRest | ScoreBar)[] }[];
   format: PdfFormat;
 }
 
-const PAGE_MARGIN = 10;
-const BAR_GAP = 2;
-const BAR_HEADER = 5;
-const SVG_SCALE = 0.27;
+const PAGE_MARGIN = 8;
+const LABEL_FONT_SIZE = 5.5;
+/** Units from the top of a bar to the symbols of its first row. */
+const LABEL_ROOM = 13;
+const MM_PER_POINT = 25.4 / 72;
 
 const PRINT_COLORS: Record<string, string> = {
   'bg-card': '#ffffff',
@@ -45,29 +57,64 @@ function printableMarkup(node: ReactNode): HTMLElement {
   return template.content.firstElementChild as HTMLElement;
 }
 
-function barLayout(item: ScoreItem, maxWidth: number) {
-  const element = item.drawing ? printableMarkup(item.drawing) : null;
-  const svg = element?.querySelector('svg') ?? null;
-  // PDF text stroking paints over the fill. Draw the white halo separately.
-  for (const text of svg?.querySelectorAll('text[paint-order="stroke"]') ??
-    []) {
-    const halo = text.cloneNode(true) as SVGTextElement;
-    halo.setAttribute('fill', '#ffffff');
-    halo.setAttribute('stroke', '#ffffff');
-    text.before(halo);
-    text.removeAttribute('stroke');
-    text.removeAttribute('paint-order');
+const GLYPH_WIDTH = 0.56;
+
+/**
+ * svg2pdf has no `paint-order`, centres `dominant-baseline` too high, and
+ * falls back to Times for a font weight that Helvetica does not have.
+ */
+function preparePdfText(svg: SVGSVGElement) {
+  svg.setAttribute('font-family', 'helvetica');
+  for (const node of svg.querySelectorAll('[font-weight]')) {
+    const bold = Number(node.getAttribute('font-weight')) >= 600;
+    node.setAttribute('font-weight', bold ? 'bold' : 'normal');
   }
-  const svgWidth = Number(svg?.getAttribute('width')) || 1;
-  const svgHeight = Number(svg?.getAttribute('height')) || 0;
-  const scale = Math.min(SVG_SCALE, maxWidth / svgWidth);
+  const texts = [...svg.querySelectorAll('text')];
+  const firstMark = [...svg.children].find((child) =>
+    child.contains(texts[0] ?? null),
+  );
+  for (const text of texts) {
+    const size = Number(text.getAttribute('font-size'));
+    const x = Number(text.getAttribute('x'));
+    const y = Number(text.getAttribute('y'));
+    const value = text.textContent ?? '';
+    const lowercase = /^[xo]$/.test(value);
+    if (text.getAttribute('paint-order') === 'stroke') {
+      // A white box hides the row line. All boxes go under all symbols.
+      const width = value.length * size * GLYPH_WIDTH + 1;
+      const height = size * (lowercase ? 0.6 : 0.8);
+      const centred = text.getAttribute('text-anchor') === 'middle';
+      const box = document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        'rect',
+      );
+      box.setAttribute('x', String(centred ? x - width / 2 : x - 0.5));
+      box.setAttribute('y', String(y - height / 2));
+      box.setAttribute('width', String(width));
+      box.setAttribute('height', String(height));
+      box.setAttribute('fill', '#ffffff');
+      svg.insertBefore(box, firstMark ?? null);
+      text.removeAttribute('stroke');
+      text.removeAttribute('paint-order');
+    }
+    text.removeAttribute('dominant-baseline');
+    text.setAttribute('y', String(y + size * (lowercase ? 0.26 : 0.36)));
+  }
+}
+
+function barDrawing(node: ReactNode) {
+  const element = printableMarkup(node);
+  const svg = element.querySelector('svg') as SVGSVGElement;
+  preparePdfText(svg);
   return {
     svg,
-    label: item.label,
-    chord: element?.querySelector('[data-chord-tag]')?.textContent?.trim(),
-    scale,
-    width: svg ? svgWidth * scale : Math.min(43, maxWidth),
-    height: svgHeight * scale,
+    chord: element
+      .querySelector('[data-chord-tag]')
+      ?.textContent?.trim()
+      .replace(/♭/g, 'b')
+      .replace(/♯/g, '#'),
+    width: Number(svg.getAttribute('width')),
+    height: Number(svg.getAttribute('height')),
   };
 }
 
@@ -79,123 +126,116 @@ export async function createLibraryPdf(options: LibraryPdfOptions) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const width = pageWidth - PAGE_MARGIN * 2;
-  let y = PAGE_MARGIN;
-  doc.setProperties({ title: options.title, subject: options.heading });
+  doc.setProperties({ title: options.title, subject: options.subject });
 
-  function text(
+  function font(size: number, bold = false) {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(size);
+    doc.setTextColor('#202020');
+  }
+
+  /** Writes one line, in a smaller size when it is wider than `room`. */
+  function fitText(
     value: string,
     x: number,
     baseline: number,
     size: number,
+    room: number,
     bold = false,
   ) {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
-    doc.setFontSize(size);
-    doc.setTextColor('#202020');
+    font(size, bold);
+    const natural = doc.getTextWidth(value);
+    if (natural > room) doc.setFontSize((size * room) / natural);
     doc.text(value, x, baseline);
+    return Math.min(natural, room);
   }
 
-  function header() {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    const title: string[] = doc.splitTextToSize(options.title, width);
-    for (const line of title) {
-      text(line, PAGE_MARGIN, y + 5, 15, true);
-      y += 6;
+  const sections = options.sections.map(({ items }) =>
+    items.map(
+      (item): ScoreBox =>
+        item.draw
+          ? {
+              kind: 'bar',
+              beats: item.beats,
+              minBeatWidth: item.minBeatWidth,
+              leadUnits: item.leadUnits,
+              heightUnits:
+                options.barHeader +
+                barDrawing(item.draw(item.minBeatWidth)).height,
+            }
+          : { kind: 'rest' },
+    ),
+  );
+  const layout = layoutScore(
+    sections,
+    {
+      width: pageWidth,
+      height: pageHeight,
+      margin: PAGE_MARGIN,
+      headerHeight: 11,
+    },
+    options.barPad,
+  );
+
+  for (let page = 0; page < layout.pageCount; page += 1) {
+    if (page > 0) doc.addPage();
+    fitText(options.title, PAGE_MARGIN, PAGE_MARGIN + 4, 13, width, true);
+    fitText(options.subtitle, PAGE_MARGIN, PAGE_MARGIN + 8, 7.5, width - 12);
+    if (layout.pageCount > 1) {
+      font(7.5);
+      doc.text(
+        `${page + 1}/${layout.pageCount}`,
+        pageWidth - PAGE_MARGIN,
+        PAGE_MARGIN + 8,
+        { align: 'right' },
+      );
     }
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    for (const line of doc.splitTextToSize(
-      options.subtitle,
-      width,
-    ) as string[]) {
-      text(line, PAGE_MARGIN, y + 3, 9);
-      y += 4;
-    }
-    text(options.heading, PAGE_MARGIN, y + 4, 10, true);
-    y += 9;
   }
 
-  header();
-  for (const section of options.sections) {
-    const labels = section.rowLabels
-      ? printableMarkup(section.rowLabels)
-      : null;
-    const labelWidth = labels ? 15 : 0;
-    const available = width - labelWidth;
-    const bars = section.items.map((item) => barLayout(item, available));
-    let i = 0;
-    while (i < bars.length) {
-      const first = i === 0;
-      const row = [bars[i++]];
-      let rowWidth = row[0].width;
-      while (
-        i < bars.length &&
-        rowWidth + BAR_GAP + bars[i].width <= available + 0.01
-      ) {
-        rowWidth += BAR_GAP + bars[i].width;
-        row.push(bars[i++]);
-      }
-      const height = BAR_HEADER + Math.max(...row.map((bar) => bar.height));
-      let newPage = false;
-      if (y + height + (first ? 7 : 0) > pageHeight - PAGE_MARGIN - 4) {
-        doc.addPage();
-        y = PAGE_MARGIN;
-        header();
-        newPage = true;
-      }
-      if (first || newPage) {
-        text(section.name, PAGE_MARGIN, y + 4, 10, true);
-        y += 7;
-      }
-      if (labels) {
-        const scale = row.find(({ svg }) => svg)?.scale ?? SVG_SCALE;
-        let labelY = parseFloat(labels.style.paddingTop) || 0;
-        if (row.some(({ svg }) => svg)) {
-          for (const label of labels.querySelectorAll<HTMLElement>(
-            '[role=listitem]',
-          )) {
-            const labelHeight = parseFloat(label.style.height) || 0;
-            text(
-              label.textContent ?? '',
-              PAGE_MARGIN,
-              y + BAR_HEADER + (labelY + labelHeight / 2) * scale + 1,
-              7,
-            );
-            labelY += labelHeight;
-          }
-        }
-      }
-      let x = PAGE_MARGIN + labelWidth;
-      for (const bar of row) {
-        doc.setDrawColor('#b4b4b4');
-        doc.setLineWidth(0.15);
-        doc.rect(x, y, bar.width, height);
-        text(bar.label, x + 1, y + 3.4, 8);
-        if (bar.chord) {
-          doc.setFontSize(8);
-          const chord = bar.chord.replace(/♭/g, 'b').replace(/♯/g, '#');
-          const chordX = x + bar.width - doc.getTextWidth(chord) - 1;
-          text(chord, Math.max(x + 8, chordX), y + 3.4, 8);
-        }
-        if (bar.svg) {
-          await svg2pdf(bar.svg, doc, {
-            x,
-            y: y + BAR_HEADER,
-            width: bar.width,
-            height: bar.height,
-          });
-        }
-        x += bar.width + BAR_GAP;
-      }
-      y += height + BAR_GAP;
-    }
-    y += 2;
+  for (const heading of layout.headings) {
+    doc.setPage(heading.page + 1);
+    const { name } = options.sections[heading.section];
+    fitText(name, heading.x, heading.y + 3, 8.5, width / 2 - 5, true);
   }
 
-  for (let page = 1; page <= doc.getNumberOfPages(); page++) {
-    doc.setPage(page);
-    text(String(page), pageWidth - PAGE_MARGIN - 4, pageHeight - 6, 8);
+  for (const box of layout.boxes) {
+    doc.setPage(box.page + 1);
+    const item = options.sections[box.section].items[box.item];
+    doc.setDrawColor('#b4b4b4');
+    doc.setLineWidth(0.15);
+    doc.rect(box.x, box.y, box.width, box.height);
+    if (!item.draw) {
+      fitText(item.label, box.x + 0.8, box.y + 2.6, 6.5, box.width - 1.6);
+      continue;
+    }
+    const drawing = barDrawing(item.draw(box.beatWidth));
+    await svg2pdf(drawing.svg, doc, {
+      x: box.x,
+      y: box.y + options.barHeader * box.scale,
+      width: drawing.width * box.scale,
+      height: drawing.height * box.scale,
+    });
+    // The number stays over the symbols of the top row.
+    const size = Math.min(
+      Math.max(LABEL_FONT_SIZE, (9 * box.scale) / MM_PER_POINT),
+      (LABEL_ROOM * box.scale - 0.4) / 0.72 / MM_PER_POINT,
+    );
+    const baseline = box.y + size * MM_PER_POINT * 0.72 + 0.3;
+    const room = box.width - 1.2;
+    const used = fitText(item.label, box.x + 0.6, baseline, size, room);
+    if (drawing.chord) {
+      font(size, true);
+      const chordRoom = room - used - 0.8;
+      const chordWidth = Math.min(doc.getTextWidth(drawing.chord), chordRoom);
+      fitText(
+        drawing.chord,
+        box.x + box.width - 0.6 - chordWidth,
+        baseline,
+        size,
+        chordRoom,
+        true,
+      );
+    }
   }
   return doc;
 }

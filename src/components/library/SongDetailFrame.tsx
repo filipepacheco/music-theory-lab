@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { PdfBar } from '@/utils/exportLibraryPdf';
 import type { PdfFormat } from '@/utils/exportStructurePdf';
 import Select from '@/components/shared/Select';
 import Button from '@/components/shared/Button';
@@ -38,6 +39,7 @@ import {
 } from '@/domain/bassChart';
 import type { LineLength } from '@/domain/chartSettings';
 import type { RocksmithAudioState } from '@/hooks/useRocksmithAudio';
+import { BAR_PAD_X } from '@/domain/drumGrid';
 import { confirmDialog } from '@/services/confirm';
 
 export interface SongFrameChart extends ChartBars {
@@ -118,6 +120,13 @@ interface Props<L> {
   sectionLayout: (section: BassChartSection, beatWidth: number) => L;
   renderBar: (barIndex: number, layout: BarLayout<L>) => ReactNode;
   lineStart?: LineStart<L>;
+  /** Room over each PDF drawing for the bar number, in drawing units. */
+  pdfBarHeader?: number;
+  /** A drawing for the PDF other than the one of the screen. */
+  pdfBar?: (
+    barIndex: number,
+    signs: { sectionStart: boolean; newMeter: boolean },
+  ) => PdfBar;
   legend: string;
   dock: {
     label: string;
@@ -135,6 +144,8 @@ interface Props<L> {
 }
 
 const BAR_GAP = 4;
+const PDF_MIN_BEAT_WIDTH = 20;
+const PDF_LABEL_GAP = 3;
 const LINE_LENGTH_OPTIONS = Array.from({ length: 16 }, (_, i) => i + 1);
 
 const MARK_REPEATS_KEY = 'music-theory-lab:mark-repeats';
@@ -182,6 +193,8 @@ export default function SongDetailFrame<L>({
   sectionLayout,
   renderBar,
   lineStart,
+  pdfBarHeader = 11,
+  pdfBar,
   legend,
   dock,
   partMutes,
@@ -250,6 +263,7 @@ export default function SongDetailFrame<L>({
 
   async function downloadPdf() {
     setPdfStatus('saving');
+    let lastMeter: number | undefined;
     try {
       const { exportLibraryPdf } = await import('@/utils/exportLibraryPdf');
       await exportLibraryPdf({
@@ -263,35 +277,51 @@ export default function SongDetailFrame<L>({
         ]
           .filter(Boolean)
           .join(' · '),
-        heading: chartHeading,
+        subject: chartHeading,
         format: pdfFormat,
+        barHeader: pdfBarHeader,
+        barPad: BAR_PAD_X * 2,
         sections: blocks.map(({ section, items }) => {
-          const lanes = items.flatMap((item) =>
-            item.kind === 'bar' ? barLanes(item.bar) : [],
-          );
-          const beatWidth = sectionBeatWidth(
-            baseBeatWidth,
-            neededBeatWidth(lanes, labelGap),
-          );
-          const layout = sectionLayout(section, beatWidth);
+          const layout = sectionLayout(section, PDF_MIN_BEAT_WIDTH);
+          let sectionStart = true;
           return {
             name: sectionLabel(section.name),
-            rowLabels: lineStart?.render(layout),
-            items: items.map((item) =>
-              item.kind === 'bar'
-                ? {
-                    label: `${item.bar + 1} · ${chart.bars[item.bar].beatCount}/4`,
-                    drawing: renderBar(item.bar, {
-                      beatWidth,
-                      repeatOf: undefined,
-                      section: layout,
-                      print: true,
-                    }),
-                  }
-                : {
-                    label: `${item.startBar + 1}–${item.startBar + item.count} · Pausa`,
-                  },
-            ),
+            items: items.map((item) => {
+              if (item.kind === 'rest') {
+                const last = item.startBar + item.count;
+                return { label: `${item.startBar + 1}–${last} · Pausa` };
+              }
+              const { beatCount } = chart.bars[item.bar];
+              const newMeter = beatCount !== lastMeter;
+              lastMeter = beatCount;
+              const signs = { sectionStart, newMeter };
+              sectionStart = false;
+              const number = String(item.bar + 1);
+              if (pdfBar) {
+                const bar = pdfBar(item.bar, signs);
+                return {
+                  ...bar,
+                  label: number,
+                  beats: beatCount,
+                  minBeatWidth: Math.max(PDF_MIN_BEAT_WIDTH, bar.minBeatWidth),
+                };
+              }
+              return {
+                label: newMeter ? `${number} · ${beatCount}/4` : number,
+                beats: beatCount,
+                minBeatWidth: Math.max(
+                  PDF_MIN_BEAT_WIDTH,
+                  neededBeatWidth(barLanes(item.bar), PDF_LABEL_GAP),
+                ),
+                draw: (beatWidth: number) =>
+                  renderBar(item.bar, {
+                    beatWidth,
+                    repeatOf: undefined,
+                    section: layout,
+                    print: true,
+                  }),
+              };
+            }),
           };
         }),
       });
