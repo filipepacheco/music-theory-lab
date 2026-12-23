@@ -255,6 +255,7 @@ describe('frame of the song detail', () => {
         select.getAttribute('aria-label'),
       ),
     ).toEqual([
+      'Formato do PDF',
       'Compassos por linha de todas as seções',
       'Compassos por linha em Intro',
       'Compassos por linha em Verso',

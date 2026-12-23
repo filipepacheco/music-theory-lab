@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { PdfFormat } from '@/utils/exportStructurePdf';
+import Select from '@/components/shared/Select';
 import Button from '@/components/shared/Button';
 import LibraryPlayer from '@/components/library/LibraryPlayer';
 import PartMuteControls from '@/components/library/PartMuteControls';
@@ -65,6 +67,7 @@ export interface BarLayout<L> {
   beatWidth: number;
   repeatOf: number | undefined;
   section: L;
+  print?: boolean;
 }
 
 export interface LineStart<L> {
@@ -183,6 +186,10 @@ export default function SongDetailFrame<L>({
   floating,
 }: Props<L>) {
   const [follow, setFollow] = useState(true);
+  const [pdfFormat, setPdfFormat] = useState<PdfFormat>('a4');
+  const [pdfStatus, setPdfStatus] = useState<'idle' | 'saving' | 'error'>(
+    'idle',
+  );
   const [markRepeats, setMarkRepeats] = useState(readMarkRepeats);
   const {
     lengthOf,
@@ -239,6 +246,59 @@ export default function SongDetailFrame<L>({
     });
   }, [activeBar, playing, follow]);
 
+  async function downloadPdf() {
+    setPdfStatus('saving');
+    try {
+      const { exportLibraryPdf } = await import('@/utils/exportLibraryPdf');
+      await exportLibraryPdf({
+        title: chart.title,
+        subtitle: [
+          chart.artist,
+          chart.album,
+          chart.year,
+          `${chart.bars.length} compassos`,
+          `~${Math.round(chart.averageTempoBpm)} BPM`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        heading: chartHeading,
+        format: pdfFormat,
+        sections: blocks.map(({ section, items }) => {
+          const lanes = items.flatMap((item) =>
+            item.kind === 'bar' ? barLanes(item.bar) : [],
+          );
+          const beatWidth = sectionBeatWidth(
+            baseBeatWidth,
+            neededBeatWidth(lanes, labelGap),
+          );
+          const layout = sectionLayout(section, beatWidth);
+          return {
+            name: sectionLabel(section.name),
+            rowLabels: lineStart?.render(layout),
+            items: items.map((item) =>
+              item.kind === 'bar'
+                ? {
+                    label: `${item.bar + 1} · ${chart.bars[item.bar].beatCount}/4`,
+                    drawing: renderBar(item.bar, {
+                      beatWidth,
+                      repeatOf: undefined,
+                      section: layout,
+                      print: true,
+                    }),
+                  }
+                : {
+                    label: `${item.startBar + 1}–${item.startBar + item.count} · Pausa`,
+                  },
+            ),
+          };
+        }),
+      });
+      setPdfStatus('idle');
+    } catch {
+      setPdfStatus('error');
+    }
+  }
+
   return (
     <section className="flex min-w-0 flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -253,21 +313,50 @@ export default function SongDetailFrame<L>({
           </p>
           <p className="text-small text-text-muted">{sourceNote}</p>
         </div>
-        <button
-          type="button"
-          onClick={async () => {
-            const confirmed = await confirmDialog({
-              title: `Remover "${chart.title}" deste navegador?`,
-              confirmLabel: 'Remover',
-              danger: true,
-            });
-            if (confirmed) onRemove();
-          }}
-          className="font-heading text-xs px-3 py-1.5 border border-border-strong text-text-secondary hover:bg-danger hover:text-on-accent hover:border-danger cursor-pointer"
-        >
-          Remover
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {chart.bars.length > 0 && (
+            <>
+              <Button
+                size="sm"
+                disabled={pdfStatus === 'saving'}
+                onClick={downloadPdf}
+              >
+                {pdfStatus === 'saving' ? 'Gerando PDF…' : 'Exportar PDF'}
+              </Button>
+              <Select
+                aria-label="Formato do PDF"
+                value={pdfFormat}
+                onChange={(event) =>
+                  setPdfFormat(event.target.value as PdfFormat)
+                }
+              >
+                <option value="a4">A4</option>
+                <option value="ipad-air">iPad Air</option>
+              </Select>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={async () => {
+              const confirmed = await confirmDialog({
+                title: `Remover "${chart.title}" deste navegador?`,
+                confirmLabel: 'Remover',
+                danger: true,
+              });
+              if (confirmed) onRemove();
+            }}
+            className="font-heading text-xs px-3 py-1.5 border border-border-strong text-text-secondary hover:bg-danger hover:text-on-accent hover:border-danger cursor-pointer"
+          >
+            Remover
+          </button>
+        </div>
       </header>
+
+      {pdfStatus === 'error' && (
+        <p role="alert" className="text-small text-danger">
+          Não foi possível gerar o PDF.
+        </p>
+      )}
 
       <dl className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         {stats.map((stat) => (

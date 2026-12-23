@@ -173,8 +173,8 @@ export default function DrumPartDetail({
           rows={rows}
           marks={marks[barIndex] ?? NO_MARKS}
           fill={fillBars.has(barIndex)}
-          playhead={cursor.playhead(barIndex)}
-          onSeek={seek}
+          playhead={layout.print ? null : cursor.playhead(barIndex)}
+          onSeek={layout.print ? null : seek}
         />
       )}
       lineStart={lineStart}
