@@ -82,6 +82,12 @@ describe('score page layout', () => {
     expect(boxes[1].beatWidth).toBeGreaterThanOrEqual(20);
   });
 
+  it('adds the room of a clef to its bar', () => {
+    const { boxes } = layoutScore([[bar({ leadUnits: 20 }), bar()]], A4, PAD);
+
+    expect((boxes[0].width - boxes[1].width) / boxes[0].scale).toBeCloseTo(20);
+  });
+
   it('shrinks a bar that is wider than a column', () => {
     const { boxes } = layoutScore([[bar({ minBeatWidth: 900 })]], A4, PAD);
 

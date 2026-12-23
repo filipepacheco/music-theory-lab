@@ -5,15 +5,20 @@ import type { ReactNode } from 'react';
 import { layoutScore, type ScoreBox } from '@/domain/scorePageLayout';
 import type { PdfFormat } from './exportStructurePdf';
 
+export interface PdfBar {
+  /** Units a beat needs so that its symbols do not touch. */
+  minBeatWidth: number;
+  /** Units before the first beat, for a clef or a meter. */
+  leadUnits?: number;
+  draw: (beatWidth: number) => ReactNode;
+}
 interface ScoreRest {
   label: string;
   draw?: undefined;
 }
-interface ScoreBar {
+interface ScoreBar extends PdfBar {
   label: string;
   beats: number;
-  minBeatWidth: number;
-  draw: (beatWidth: number) => ReactNode;
 }
 interface LibraryPdfOptions {
   title: string;
@@ -153,6 +158,7 @@ export async function createLibraryPdf(options: LibraryPdfOptions) {
               kind: 'bar',
               beats: item.beats,
               minBeatWidth: item.minBeatWidth,
+              leadUnits: item.leadUnits,
               heightUnits:
                 options.barHeader +
                 barDrawing(item.draw(item.minBeatWidth)).height,

@@ -9,8 +9,8 @@ import {
   grooveBeats,
   grooveMeasures,
   grooveStepAtTick,
-  type GrooveBeatView,
 } from '@/domain/grooveSchedule';
+import { beamGroups, groupStems } from '@/domain/drumNotation';
 import { grooveChartLayout } from '@/utils/grooveChartLayout';
 import type { DrumPiece, GroovePattern } from '@/types';
 
@@ -50,74 +50,6 @@ function resolutionLabel(groove: GroovePattern): string {
 
 function quarterRestPath(x: number, y: number): string {
   return `M ${x - 2.5} ${y - 5} l 4 4 -3 4 4 4`;
-}
-
-/** One stem of the chart: a step with one or more hits. */
-interface NoteStem {
-  step: number;
-  pieces: DrumPiece[];
-  /** Beams of the note: 1 for an eighth, 2 for a sixteenth, 0 for longer. */
-  beams: number;
-  dotted: boolean;
-  /** The note fills its whole beat, so a tuplet beat is a plain quarter. */
-  fullBeat: boolean;
-}
-
-/** The beats beamed together: one beat, or two beats of straight eighths. */
-interface BeamGroup {
-  firstBeat: number;
-  stepsPerBeat: number;
-  tuplet?: number;
-  /** The pieces hit on each step of the group. */
-  hits: DrumPiece[][];
-}
-
-function beamGroups(views: GrooveBeatView[]): BeamGroup[] {
-  const groups: BeamGroup[] = [];
-  for (let index = 0; index < views.length; index += 1) {
-    const view = views[index];
-    const next = views[index + 1];
-    const pair =
-      view.subdivision === '8n' &&
-      next?.subdivision === '8n' &&
-      view.beat % 2 === 0;
-    groups.push({
-      firstBeat: view.beat,
-      stepsPerBeat: view.stepsPerBeat,
-      tuplet: view.tuplet,
-      hits: pair ? [...view.hits, ...next.hits] : view.hits,
-    });
-    if (pair) index += 1;
-  }
-  return groups;
-}
-
-/**
- * The stems of one beam group. A note lasts to the next hit of its group;
- * the last note lasts to the end of its own beat, because a beat with no hit
- * gets its own rest. A tuplet note is drawn with the value it stands for: a
- * triplet eighth as an eighth, a sextuplet sixteenth as a sixteenth.
- */
-function groupStems({ hits, stepsPerBeat, tuplet }: BeamGroup): NoteStem[] {
-  const notatedStepsPerBeat = tuplet ? (stepsPerBeat * 2) / 3 : stepsPerBeat;
-  const steps: number[] = [];
-  for (let step = 0; step < hits.length; step += 1) {
-    if (hits[step].length > 0) steps.push(step);
-  }
-  return steps.map((step, index) => {
-    const beatEnd = (Math.floor(step / stepsPerBeat) + 1) * stepsPerBeat;
-    const stop = steps[index + 1] ?? beatEnd;
-    const fullBeat = step % stepsPerBeat === 0 && stop - step === stepsPerBeat;
-    const quarters = fullBeat ? 1 : (stop - step) / notatedStepsPerBeat;
-    const level = Math.floor(Math.log2(quarters));
-    return {
-      step,
-      pieces: hits[step],
-      beams: quarters >= 1 ? 0 : -level,
-      dotted: quarters / 2 ** level === 1.5,
-      fullBeat,
-    };
-  });
 }
 
 export function grooveNotationLayout(groove: GroovePattern) {

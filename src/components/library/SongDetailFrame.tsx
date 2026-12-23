@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { PdfBar } from '@/utils/exportLibraryPdf';
 import type { PdfFormat } from '@/utils/exportStructurePdf';
 import Select from '@/components/shared/Select';
 import Button from '@/components/shared/Button';
@@ -119,6 +120,11 @@ interface Props<L> {
   lineStart?: LineStart<L>;
   /** Room over each PDF drawing for the bar number, in drawing units. */
   pdfBarHeader?: number;
+  /** A drawing for the PDF other than the one of the screen. */
+  pdfBar?: (
+    barIndex: number,
+    signs: { sectionStart: boolean; newMeter: boolean },
+  ) => PdfBar;
   legend: string;
   dock: {
     label: string;
@@ -186,6 +192,7 @@ export default function SongDetailFrame<L>({
   renderBar,
   lineStart,
   pdfBarHeader = 11,
+  pdfBar,
   legend,
   dock,
   partMutes,
@@ -254,6 +261,7 @@ export default function SongDetailFrame<L>({
 
   async function downloadPdf() {
     setPdfStatus('saving');
+    let lastMeter: number | undefined;
     try {
       const { exportLibraryPdf } = await import('@/utils/exportLibraryPdf');
       await exportLibraryPdf({
@@ -273,6 +281,7 @@ export default function SongDetailFrame<L>({
         barPad: BAR_PAD_X * 2,
         sections: blocks.map(({ section, items }) => {
           const layout = sectionLayout(section, PDF_MIN_BEAT_WIDTH);
+          let sectionStart = true;
           return {
             name: sectionLabel(section.name),
             items: items.map((item) => {
@@ -281,10 +290,22 @@ export default function SongDetailFrame<L>({
                 return { label: `${item.startBar + 1}–${last} · Pausa` };
               }
               const { beatCount } = chart.bars[item.bar];
-              const newMeter =
-                beatCount !== chart.bars[item.bar - 1]?.beatCount;
+              const newMeter = beatCount !== lastMeter;
+              lastMeter = beatCount;
+              const signs = { sectionStart, newMeter };
+              sectionStart = false;
+              const number = String(item.bar + 1);
+              if (pdfBar) {
+                const bar = pdfBar(item.bar, signs);
+                return {
+                  ...bar,
+                  label: number,
+                  beats: beatCount,
+                  minBeatWidth: Math.max(PDF_MIN_BEAT_WIDTH, bar.minBeatWidth),
+                };
+              }
               return {
-                label: `${item.bar + 1}${newMeter ? ` · ${beatCount}/4` : ''}`,
+                label: newMeter ? `${number} · ${beatCount}/4` : number,
                 beats: beatCount,
                 minBeatWidth: Math.max(
                   PDF_MIN_BEAT_WIDTH,

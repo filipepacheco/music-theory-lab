@@ -24,24 +24,15 @@ const PAD_TOP = 22;
 const PAD_BOTTOM = 9;
 const ROW_GAP = 18;
 const ACCENT_RISE = 9;
-const SCREEN_ROWS = {
-  padTop: PAD_TOP,
-  padBottom: PAD_BOTTOM,
-  rowGap: ROW_GAP,
-  accentRise: ACCENT_RISE,
-};
-/** Closer rows for the PDF, so the symbols print larger on the same page. */
-const PRINT_ROWS = { padTop: 17, padBottom: 7, rowGap: 12, accentRise: 6.5 };
 const DOT_RADIUS = 2.6;
 const SHAPE_HALF = 3.8;
 const ACCENT_DOT_RADIUS = DRUM_CHAR_WIDTH / 2;
 export const DRUM_LABEL_WIDTH = 52;
 
-export function drumGridHeight(
-  rowCount: number,
-  { padTop, padBottom, rowGap } = SCREEN_ROWS,
-): number {
-  return padTop + Math.max(0, rowCount - 1) * rowGap + padBottom;
+const rowY = (index: number) => PAD_TOP + index * ROW_GAP;
+
+export function drumGridHeight(rowCount: number): number {
+  return PAD_TOP + Math.max(0, rowCount - 1) * ROW_GAP + PAD_BOTTOM;
 }
 
 export function drumBarWidth(beatCount: number, beatWidth: number): number {
@@ -56,7 +47,6 @@ interface Props {
   repeatOf?: number;
   playhead: number | null;
   fill?: boolean;
-  print?: boolean;
   onSeek: ((seconds: number) => void) | null;
 }
 
@@ -68,15 +58,11 @@ function DrumGridBar({
   repeatOf,
   playhead,
   fill = false,
-  print = false,
   onSeek,
 }: Props) {
   const repeat = repeatOf !== undefined;
   const width = PAD_X * 2 + bar.beatCount * beatWidth;
-  const metrics = print ? PRINT_ROWS : SCREEN_ROWS;
-  const { padTop, padBottom, rowGap, accentRise } = metrics;
-  const rowY = (index: number) => padTop + index * rowGap;
-  const height = drumGridHeight(rows.length, metrics);
+  const height = drumGridHeight(rows.length);
   const isActive = playhead !== null;
   const ground = isActive ? 'var(--color-live-tint)' : 'var(--color-bg-card)';
   const number = bar.index + 1;
@@ -130,8 +116,8 @@ function DrumGridBar({
             data-half-beat={beat}
             x1={beatMarkX(beat + 0.5, beatWidth)}
             x2={beatMarkX(beat + 0.5, beatWidth)}
-            y1={padTop - 6}
-            y2={height - padBottom + 6}
+            y1={PAD_TOP - 6}
+            y2={height - PAD_BOTTOM + 6}
             stroke="var(--color-border-default)"
             strokeDasharray="1 3"
           />
@@ -142,8 +128,8 @@ function DrumGridBar({
             data-beat-line={beat + 1}
             x1={beatMarkX(beat + 1, beatWidth)}
             x2={beatMarkX(beat + 1, beatWidth)}
-            y1={padTop - 8}
-            y2={height - padBottom + 8}
+            y1={PAD_TOP - 8}
+            y2={height - PAD_BOTTOM + 8}
             stroke="var(--color-border-strong)"
             strokeWidth={1}
           />
@@ -202,7 +188,7 @@ function DrumGridBar({
                   <text
                     {...text}
                     x={x}
-                    y={y - accentRise}
+                    y={y - ACCENT_RISE}
                     fontSize={ACCENT_FONT_SIZE}
                     fontWeight={600}
                   >

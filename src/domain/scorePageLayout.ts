@@ -9,6 +9,8 @@ export type ScoreBox =
       /** Units a beat needs so that its symbols do not touch. */
       minBeatWidth: number;
       heightUnits: number;
+      /** Units before the first beat, for a clef or a meter. */
+      leadUnits?: number;
     }
   | { kind: 'rest' };
 
@@ -62,7 +64,7 @@ const BARS_PER_LINE = [4, 8, 2, 1];
 /** unless another length prints this much larger. */
 const LARGER_BY = 1.15;
 /** A dense fill may break its line, but most lines keep the same length. */
-const MAX_SPLIT_LINES = 0.1;
+const MAX_SPLIT_LINES = 0.05;
 const BALANCE_STEP = 1;
 const EPSILON = 1e-6;
 
@@ -90,11 +92,13 @@ function fitLine(
     beats: box.kind === 'bar' ? box.beats : usualBeats,
     min: box.kind === 'bar' ? box.minBeatWidth : 0,
     rest: box.kind === 'rest',
+    lead: box.kind === 'bar' ? (box.leadUnits ?? 0) : 0,
   }));
   const beats = line.reduce((sum, box) => sum + box.beats, 0);
   // A short last line keeps the bar width of a full one.
   let freeBeats = Math.max(beats, slots * usualBeats);
-  let freeRoom = widthUnits - slots * barPadUnits;
+  const lead = line.reduce((sum, box) => sum + box.lead, 0);
+  let freeRoom = widthUnits - slots * barPadUnits - lead;
   const fixed = new Set<number>();
   for (;;) {
     const share = freeRoom / freeBeats;
@@ -106,7 +110,7 @@ function fitLine(
         const beatWidth = fixed.has(i) ? box.min : share;
         return {
           item: from + i,
-          width: barPadUnits + box.beats * beatWidth,
+          width: barPadUnits + box.lead + box.beats * beatWidth,
           beatWidth: box.rest ? 0 : beatWidth,
         };
       });
@@ -148,7 +152,8 @@ function sectionLines(
     } else {
       // One bar wider than the column: shrink that bar alone.
       const box = boxes[from] as Extract<ScoreBox, { kind: 'bar' }>;
-      const width = barPadUnits + box.beats * box.minBeatWidth;
+      const width =
+        barPadUnits + (box.leadUnits ?? 0) + box.beats * box.minBeatWidth;
       lines.push([
         {
           item: from,
