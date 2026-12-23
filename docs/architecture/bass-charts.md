@@ -89,4 +89,5 @@ The circle (`domain/circleOfFifths.ts`):
 - `domain/scorePageLayout.ts` places the bars in two columns. It takes the fewest pages first, then the largest scale. It stops at `SCORE_MIN_SCALE`, where symbols become hard to read, and adds pages instead.
 - `utils/exportLibraryPdf.ts` draws each bar at the beat width that the layout gives it. The bass uses the bar component of the screen (`print: true`).
 - The drums pass `pdfBar` instead: `domain/drumNotation.ts` turns the hits into beams, rests, and tuplets, and `DrumStaffBar` draws them. A hit up to 0.045 beat from a grid place is written on it. The section groove chart shares the beam rules.
+- "Compactar compassos repetidos": `barRuns` joins consecutive bars of one section when `printedBar` gives the same markup, so all that prints is compared, and nothing else (bass sustain is not drawn). The clef and the meter are left out of the comparison. A joined bar gets `REPEAT_PAD` on each side for its barlines.
 - svg2pdf ignores `paint-order`, misplaces `dominant-baseline`, and prints an unknown Helvetica weight in Times. `preparePdfText` corrects the three. A new text in a bar drawing passes through it.

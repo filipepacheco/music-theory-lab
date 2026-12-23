@@ -23,6 +23,7 @@ import type { LibraryAudio } from '@/components/library/useLibraryAudio';
 import { useSectionLineLengths } from '@/components/library/useSectionLineLengths';
 import type { SongCursor } from '@/components/library/useSongCursor';
 import {
+  barRuns,
   lineBeatWidth,
   neededBeatWidth,
   repeatsAbove,
@@ -201,6 +202,7 @@ export default function SongDetailFrame<L>({
   floating,
 }: Props<L>) {
   const [follow, setFollow] = useState(true);
+  const [compactPdf, setCompactPdf] = useState(true);
   const [pdfFormat, setPdfFormat] = useState<PdfFormat>('a4');
   const [pdfStatus, setPdfStatus] = useState<'idle' | 'saving' | 'error'>(
     'idle',
@@ -265,7 +267,8 @@ export default function SongDetailFrame<L>({
     setPdfStatus('saving');
     let lastMeter: number | undefined;
     try {
-      const { exportLibraryPdf } = await import('@/utils/exportLibraryPdf');
+      const { exportLibraryPdf, printedBar } =
+        await import('@/utils/exportLibraryPdf');
       await exportLibraryPdf({
         title: chart.title,
         subtitle: [
@@ -284,9 +287,28 @@ export default function SongDetailFrame<L>({
         sections: blocks.map(({ section, items }) => {
           const layout = sectionLayout(section, PDF_MIN_BEAT_WIDTH);
           let sectionStart = true;
+          const draw = (bar: number, beatWidth: number) =>
+            renderBar(bar, {
+              beatWidth,
+              repeatOf: undefined,
+              section: layout,
+              print: true,
+            });
+          // The clef and the meter do not make a bar different.
+          const printed = (bar: number) =>
+            printedBar(
+              pdfBar
+                ? pdfBar(bar, { sectionStart: false, newMeter: false }).draw(
+                    baseBeatWidth,
+                  )
+                : draw(bar, baseBeatWidth),
+            );
           return {
             name: sectionLabel(section.name),
-            items: items.map((item) => {
+            items: (compactPdf
+              ? barRuns(items, printed)
+              : items.map((item) => ({ item, count: 1 }))
+            ).map(({ item, count }) => {
               if (item.kind === 'rest') {
                 const last = item.startBar + item.count;
                 return { label: `${item.startBar + 1}–${last} · Pausa` };
@@ -296,30 +318,29 @@ export default function SongDetailFrame<L>({
               lastMeter = beatCount;
               const signs = { sectionStart, newMeter };
               sectionStart = false;
-              const number = String(item.bar + 1);
+              const number =
+                count > 1
+                  ? `${item.bar + 1}–${item.bar + count}  ×${count}`
+                  : String(item.bar + 1);
               if (pdfBar) {
                 const bar = pdfBar(item.bar, signs);
                 return {
                   ...bar,
                   label: number,
+                  repeated: count > 1,
                   beats: beatCount,
                   minBeatWidth: Math.max(PDF_MIN_BEAT_WIDTH, bar.minBeatWidth),
                 };
               }
               return {
+                repeated: count > 1,
                 label: newMeter ? `${number} · ${beatCount}/4` : number,
                 beats: beatCount,
                 minBeatWidth: Math.max(
                   PDF_MIN_BEAT_WIDTH,
                   neededBeatWidth(barLanes(item.bar), PDF_LABEL_GAP),
                 ),
-                draw: (beatWidth: number) =>
-                  renderBar(item.bar, {
-                    beatWidth,
-                    repeatOf: undefined,
-                    section: layout,
-                    print: true,
-                  }),
+                draw: (beatWidth: number) => draw(item.bar, beatWidth),
               };
             }),
           };
@@ -365,6 +386,15 @@ export default function SongDetailFrame<L>({
                 <option value="a4">A4</option>
                 <option value="ipad-air">iPad Air</option>
               </Select>
+              <label className="flex items-center gap-1.5 text-small text-text-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={compactPdf}
+                  onChange={(event) => setCompactPdf(event.target.checked)}
+                  className="accent-text-primary"
+                />
+                Compactar compassos repetidos
+              </label>
             </>
           )}
           <button
