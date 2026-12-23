@@ -27,6 +27,22 @@ score; Guitar Pro's other articulation notation is not preserved.
 Only the bass part feeds these analyses. The file's other instrument parts
 are not additional harmony evidence.
 
+## Clone Hero drums
+
+Select one `.sng` package in Biblioteca. The SNGPKG v1 reader uses the
+highest available drum difficulty from `notes.mid` or `notes.chart`. It
+imports the tempo map, meter, sections and drum dynamics. Guitar-only
+packages are rejected. The resulting drum chart uses the MIDI storage model.
+
+A single recording keeps its original encoding. Multiple stems use the
+Guitar Hero mixer. If mixing fails or the package specifies a nonzero
+delay or chart offset, only the chart is imported. Linked recordings
+follow the same sync rules as other Biblioteca recordings.
+
+Run `npm test -- importSng` for the package tests. Set `SNG_DRUM_FIXTURE`
+and `SNG_GUITAR_FIXTURE` to the local Debugmod12 and Tag_ versions of
+Like a Stone to include the optional integration checks.
+
 ## Transposition
 
 MIDI and GP charts without a linked recording have “−½ tom” and “+½ tom”

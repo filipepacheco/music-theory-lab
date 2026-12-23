@@ -1,3 +1,4 @@
+import { mapFourLaneDrums } from './fourLaneDrums';
 import { DRUM_CHANNEL, midiToDrumChart } from '@/domain/midiDrumChart';
 import { partChartId, sha256Hex } from '@/services/chartId';
 import { gameMidiSections } from '@/services/midi/gameMidiSections';
@@ -29,32 +30,7 @@ export async function importGuitarHero(files: File[], now = new Date()) {
     );
   }
   const bytes = new Uint8Array(await midiFile.arrayBuffer());
-  const tracks = new Map<string, MidiTrack>();
-  const midi = parseMidi(bytes, (track) => tracks.set(track.name, track));
-  const drumTrack = tracks.get('PART DRUMS') ?? tracks.get('PART DRUM');
-  const notes = drumTrack?.notes ?? [];
-  const base = DIFFICULTIES.find((pitch) =>
-    notes.some(
-      (note) => note.pitch >= pitch && note.pitch < pitch + DRUM_PITCHES.length,
-    ),
-  );
-  if (base === undefined) {
-    throw new GuitarHeroImportError(
-      'O notes.mid não tem uma trilha de bateria compatível.',
-    );
-  }
-  const drumNotes = new Set(notes);
-  midi.notes = midi.notes.flatMap((note) => {
-    if (!drumNotes.has(note)) return [];
-    const pitch = DRUM_PITCHES[note.pitch - base];
-    return pitch === undefined
-      ? []
-      : [{ ...note, channel: DRUM_CHANNEL, pitch }];
-  });
-  const events = tracks.get('EVENTS');
-  const sections = events ? gameMidiSections(events) : [];
-  if (sections.length) midi.markers = sections;
-
+  const { midi, dynamics } = readGameMidi(bytes, true);
   const chart = midiToDrumChart({
     id: await partChartId(await sha256Hex(bytes), 'drums'),
     source: 'midi',
@@ -67,12 +43,7 @@ export async function importGuitarHero(files: File[], now = new Date()) {
       year: Number(ini.get('year')) || null,
     },
     midi,
-    dynamicOf: drumTrack?.textEvents.some(({ text }) =>
-      /^\[?enable_chart_dynamics\]?$/i.test(text),
-    )
-      ? ({ velocity }) =>
-          velocity === 127 ? 'accent' : velocity === 1 ? 'ghost' : 'normal'
-      : undefined,
+    dynamicOf: dynamics ? drumDynamic : undefined,
   });
   if (!chart) throw new Error('empty drums');
 
@@ -106,4 +77,45 @@ function readSongIni(data: string): Map<string, string> {
     if (field) values.set(field[1].toLowerCase(), field[2]);
   }
   return values;
+}
+
+export function drumDynamic({ velocity }: { velocity: number }) {
+  return velocity === 127 ? 'accent' : velocity === 1 ? 'ghost' : 'normal';
+}
+
+export function readGameMidi(bytes: Uint8Array, fiveLane: boolean) {
+  const tracks = new Map<string, MidiTrack>();
+  const midi = parseMidi(bytes, (track) => tracks.set(track.name, track));
+  const drumTrack = tracks.get('PART DRUMS') ?? tracks.get('PART DRUM');
+  const notes = drumTrack?.notes ?? [];
+  const base = DIFFICULTIES.find((pitch) =>
+    notes.some(
+      (note) =>
+        note.pitch >= pitch &&
+        note.pitch < pitch + (fiveLane ? DRUM_PITCHES.length : 5),
+    ),
+  );
+  if (base === undefined) {
+    throw new GuitarHeroImportError(
+      'O notes.mid não tem uma trilha de bateria compatível.',
+    );
+  }
+  const drumNotes = new Set(notes);
+  midi.notes = !fiveLane
+    ? mapFourLaneDrums(notes, base)
+    : midi.notes.flatMap((note) => {
+        if (!drumNotes.has(note)) return [];
+        const pitch = DRUM_PITCHES[note.pitch - base];
+        return pitch === undefined
+          ? []
+          : [{ ...note, channel: DRUM_CHANNEL, pitch }];
+      });
+  const events = tracks.get('EVENTS');
+  const sections = events ? gameMidiSections(events) : [];
+  if (sections.length) midi.markers = sections;
+
+  const dynamics = drumTrack?.textEvents.some(({ text }) =>
+    /^\[?enable_chart_dynamics\]?$/i.test(text),
+  );
+  return { midi, dynamics };
 }

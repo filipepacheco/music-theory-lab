@@ -105,7 +105,7 @@ describe('Biblioteca import and refresh', () => {
     expect(result.current.importStatus).toEqual({
       state: 'error',
       message:
-        'Erro Guitar Pro Tipos aceitos: .gp, .psarc, .mid, .midi ou .rb3con.',
+        'Erro Guitar Pro Tipos aceitos: .gp, .psarc, .mid, .midi, .rb3con ou .sng.',
     });
     expect(state.saves).toEqual([]);
     expect(result.current.summaries).toEqual([]);
@@ -121,7 +121,7 @@ describe('Biblioteca import and refresh', () => {
     });
     expect(result.current.importStatus).toMatchObject({ state: 'error' });
     expect(JSON.stringify(result.current.importStatus)).toContain(
-      '.gp, .psarc, .mid, .midi ou .rb3con',
+      '.gp, .psarc, .mid, .midi, .rb3con ou .sng',
     );
     expect(read).not.toHaveBeenCalled();
     expect(state.saves).toEqual([]);

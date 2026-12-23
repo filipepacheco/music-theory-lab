@@ -25,8 +25,16 @@ async function loadImporter(file: File, companions: File[]) {
   const format = importFormat(file.name);
   if (!format)
     throw new Error(
-      'Selecione um arquivo .gp, .psarc, .mid, .midi ou .rb3con.',
+      'Selecione um arquivo .gp, .psarc, .mid, .midi, .rb3con ou .sng.',
     );
+  if (format === 'sng') {
+    const { importSng, sngImportErrorMessage } =
+      await import('@/services/guitarHero/importSng');
+    return {
+      importCharts: importSng,
+      importErrorMessage: sngImportErrorMessage,
+    };
+  }
   if (format === 'gp') {
     const { importGpChart, gpChartImportErrorMessage } =
       await import('@/services/gp/importGpChart');
@@ -220,7 +228,7 @@ export function useRocksmithCharts() {
           message:
             error instanceof DOMException
               ? 'Não foi possível salvar a importação neste navegador.'
-              : `${importErrorMessage(error)} Tipos aceitos: .gp, .psarc, .mid, .midi ou .rb3con.`,
+              : `${importErrorMessage(error)} Tipos aceitos: .gp, .psarc, .mid, .midi, .rb3con ou .sng.`,
         });
         return null;
       }

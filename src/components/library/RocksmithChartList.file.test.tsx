@@ -7,6 +7,7 @@ import { DEFAULT_LIST_VIEW } from '@/domain/libraryListView';
 afterEach(cleanup);
 
 it.each([
+  'song.sng',
   'song.gp',
   'song.psarc',
   'song.mid',
@@ -34,7 +35,7 @@ it.each([
 });
 
 it('shows supported-type guidance through the shared danger callout', () => {
-  const message = 'Selecione um arquivo .gp, .psarc, .mid, .midi ou .rb3con.';
+  const message = 'Selecione um arquivo .gp, .psarc, .mid, .midi, .rb3con ou .sng.';
   const { getByRole } = render(
     <RocksmithChartList
       songs={[]}
