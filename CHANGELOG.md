@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 - App version
+
+- **Added**: the footer of each screen shows the version that is running: the
+  commit, linked to GitHub, and its date. A preview deploy says "prévia". The
+  offline copy opens first, so after a deploy the old version can show until
+  all the tabs of the app are closed and it opens again.
+
 ## 2026-12-23 - Recordings on all devices
 
 - **Added**: the recording of an imported chart is saved on-line with the
