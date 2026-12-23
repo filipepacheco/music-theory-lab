@@ -651,11 +651,17 @@ export default function RocksmithTrackDetail({
           degreeLevels={layout.section}
           bar={chart.bars[barIndex]}
           notes={barNotes[barIndex] as IndexedNote[]}
-          activeNotes={barIndex === activeBar ? activeNotes : NO_NOTES}
-          playhead={cursor.playhead(barIndex)}
+          activeNotes={
+            barIndex === activeBar && !layout.print ? activeNotes : NO_NOTES
+          }
+          playhead={layout.print ? null : cursor.playhead(barIndex)}
           onSeek={selectBar}
           octave={octaves[barIndex] ?? 0}
-          selected={barIndex === selectedBar && (octaveMode || !cursor.playing)}
+          selected={
+            !layout.print &&
+            barIndex === selectedBar &&
+            (octaveMode || !cursor.playing)
+          }
           analysis={showDegrees ? (analysis[barIndex] as BarAnalysis) : null}
           segment={showDegrees ? segmentOfBar(barIndex) : null}
           avoidNotes={showDegrees ? (harmony?.avoidNotes ?? null) : null}
