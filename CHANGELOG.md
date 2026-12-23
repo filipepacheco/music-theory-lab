@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 - Biblioteca PDF on one page
+
+- **Added**: "Exportar PDF" in the bass and drum charts of the Biblioteca, for
+  A4 and iPad Air. The bars go in two columns, four to a line where they fit.
+  The export picks the largest drawing that puts the song on one page. A song
+  too long to stay readable on one page takes the fewest pages it needs.
+- The drum PDF has closer rows than the screen and no row names.
+
 ## 2026-12-06 - A linked recording that will not open
 
 - **Fixed**: when the browser could not open a chart's linked recording (for
