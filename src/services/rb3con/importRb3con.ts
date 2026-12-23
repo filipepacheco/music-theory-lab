@@ -1,5 +1,6 @@
+import { mapFourLaneDrums } from '@/services/guitarHero/fourLaneDrums';
 import type { DrumChart } from '@/domain/drumChart';
-import { DRUM_CHANNEL, midiToDrumChart } from '@/domain/midiDrumChart';
+import { midiToDrumChart } from '@/domain/midiDrumChart';
 import { partChartId, sha256Hex } from '@/services/chartId';
 import { gameMidiSections } from '@/services/midi/gameMidiSections';
 import { metadataFromFileName } from '@/services/midi/importMidi';
@@ -8,9 +9,6 @@ import { moggPlaybackAudio } from './moggAudio';
 import { readConPackage } from './stfs';
 
 const DIFFICULTIES = [96, 84, 72, 60];
-const DRUM_PITCHES = [36, 38, 42, 51, 49];
-const TOM_PITCHES = [48, 45, 41];
-
 class Rb3conImportError extends Error {}
 
 export function rb3conImportErrorMessage(error: unknown): string {
@@ -50,7 +48,7 @@ export async function importRb3con(
     );
   }
 
-  midi.notes = mapDrums(drums, difficulty);
+  midi.notes = mapFourLaneDrums(drums, difficulty);
   if (sections.length) midi.markers = sections;
   const dta = archive.files.find((entry) => entry.name === 'songs.dta');
   const metadata = metadataFromFileName(
@@ -92,33 +90,6 @@ export async function importRb3con(
       ? { blob, fileName: `${chart.title}.wav`, origin: 'rb3con' }
       : null,
   };
-}
-
-function mapDrums(notes: MidiNote[], base: number): MidiNote[] {
-  const tomMarkers = [110, 111, 112].map((pitch) =>
-    notes
-      .filter((note) => note.pitch === pitch)
-      .sort((a, b) => a.startTick - b.startTick),
-  );
-  const positions = [0, 0, 0];
-  return notes
-    .filter(({ pitch }) => pitch >= base && pitch <= base + 4)
-    .sort((a, b) => a.startTick - b.startTick || a.pitch - b.pitch)
-    .map((note) => {
-      const lane = note.pitch - base;
-      let pitch = DRUM_PITCHES[lane];
-      if (lane >= 2) {
-        const index = lane - 2;
-        const markers = tomMarkers[index];
-        while (markers[positions[index]]?.endTick <= note.startTick) {
-          positions[index]++;
-        }
-        if (markers[positions[index]]?.startTick <= note.startTick) {
-          pitch = TOM_PITCHES[index];
-        }
-      }
-      return { ...note, channel: DRUM_CHANNEL, pitch };
-    });
 }
 
 function stringField(data: string, field: string): string | undefined {

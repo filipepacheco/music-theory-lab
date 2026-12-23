@@ -199,8 +199,9 @@ export default function RocksmithChartList({
           <p className="text-small text-text-muted">
             Importe Rocksmith 2014 (.psarc), MIDI (.mid), Guitar Pro 7/8 (.gp)
             ou bateria do Rock Band 3 (.rb3con) para praticar compasso a
-            compasso. Para Guitar Hero, selecione notes.mid e song.ini juntos.
-            Inclua os arquivos .ogg para ouvir o acompanhamento.
+            compasso. Para bateria do Clone Hero, abra um .sng. Para Guitar
+            Hero, selecione notes.mid e song.ini juntos. Inclua os arquivos .ogg
+            para ouvir o acompanhamento.
           </p>
         ) : songs.length === 0 ? (
           <div role="status" className="flex flex-col items-start gap-1">

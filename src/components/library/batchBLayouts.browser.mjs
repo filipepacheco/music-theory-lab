@@ -333,7 +333,7 @@ try {
       assert.match(
         feedback.text,
         module === 'library'
-          ? /Tipos aceitos: \.gp, \.psarc, \.mid, \.midi ou \.rb3con/
+          ? /Tipos aceitos: \.gp, \.psarc, \.mid, \.midi, \.rb3con ou \.sng/
           : /Guitar Pro 7\/8 \(\.gp\)/,
       );
       assert.ok(

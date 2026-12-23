@@ -3,6 +3,7 @@ import { importFormat } from '@/domain/importFormat';
 
 describe('import filename dispatch', () => {
   it.each([
+    ['song.SNG', 'sng'],
     ['song.GP', 'gp'],
     ['song.PSARC', 'rocksmith'],
     ['song.mid', 'midi'],
