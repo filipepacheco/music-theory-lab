@@ -2,8 +2,15 @@ import jsPDF from 'jspdf';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { svg2pdf } from 'svg2pdf.js';
 import type { ReactNode } from 'react';
-import { layoutScore, type ScoreBox } from '@/domain/scorePageLayout';
+import {
+  layoutScore,
+  type PlacedBox,
+  type ScoreBox,
+} from '@/domain/scorePageLayout';
 import type { PdfFormat } from './exportStructurePdf';
+
+/** Units on each side of a repeated bar for its repeat barline. */
+const REPEAT_PAD = 8;
 
 export interface PdfBar {
   /** Units a beat needs so that its symbols do not touch. */
@@ -17,6 +24,8 @@ interface ScoreRest {
   draw?: undefined;
 }
 interface ScoreBar extends PdfBar {
+  /** The bar stands for a run of equal bars, between repeat barlines. */
+  repeated?: boolean;
   label: string;
   beats: number;
 }
@@ -118,6 +127,26 @@ function barDrawing(node: ReactNode) {
   };
 }
 
+/** Two bars with the same value look the same in the PDF. */
+export function printedBar(node: ReactNode): string {
+  const { svg, chord } = barDrawing(node);
+  // The spoken label names the bar number.
+  svg.removeAttribute('aria-label');
+  return `${chord ?? ''}|${svg.outerHTML}`;
+}
+
+/** The heights of the staff or string lines, from the top. */
+function staffLines(svg: SVGSVGElement): number[] {
+  return [...svg.querySelectorAll('line')]
+    .filter(
+      (line) =>
+        line.getAttribute('x1') === '0' &&
+        line.getAttribute('x2') === svg.getAttribute('width'),
+    )
+    .map((line) => Number(line.getAttribute('y1')))
+    .sort((a, b) => a - b);
+}
+
 export async function createLibraryPdf(options: LibraryPdfOptions) {
   const doc = new jsPDF({
     format: options.format === 'a4' ? 'a4' : [160, 228],
@@ -150,6 +179,32 @@ export async function createLibraryPdf(options: LibraryPdfOptions) {
     return Math.min(natural, room);
   }
 
+  function drawRepeatBarlines(box: PlacedBox, lines: number[]) {
+    const unit = box.scale;
+    const y = (units: number) => box.y + (options.barHeader + units) * unit;
+    const top = lines[0];
+    const bottom = lines[lines.length - 1];
+    const left = { edge: box.x, inward: unit };
+    const right = { edge: box.x + box.width, inward: -unit };
+    for (const { edge, inward } of [left, right]) {
+      doc.setDrawColor('#787878');
+      doc.setLineWidth(0.5 * unit);
+      for (const line of lines) {
+        doc.line(edge, y(line), edge + REPEAT_PAD * inward, y(line));
+      }
+      doc.setDrawColor('#202020');
+      doc.setFillColor('#202020');
+      doc.setLineWidth(2 * unit);
+      doc.line(edge + inward, y(top), edge + inward, y(bottom));
+      doc.setLineWidth(0.8 * unit);
+      doc.line(edge + 3.4 * inward, y(top), edge + 3.4 * inward, y(bottom));
+      for (const offset of [-3, 3]) {
+        const dot = y((top + bottom) / 2 + offset);
+        doc.circle(edge + 6 * inward, dot, 1.2 * unit, 'F');
+      }
+    }
+  }
+
   const sections = options.sections.map(({ items }) =>
     items.map(
       (item): ScoreBox =>
@@ -158,7 +213,8 @@ export async function createLibraryPdf(options: LibraryPdfOptions) {
               kind: 'bar',
               beats: item.beats,
               minBeatWidth: item.minBeatWidth,
-              leadUnits: item.leadUnits,
+              leadUnits:
+                (item.leadUnits ?? 0) + (item.repeated ? 2 * REPEAT_PAD : 0),
               heightUnits:
                 options.barHeader +
                 barDrawing(item.draw(item.minBeatWidth)).height,
@@ -209,12 +265,16 @@ export async function createLibraryPdf(options: LibraryPdfOptions) {
       continue;
     }
     const drawing = barDrawing(item.draw(box.beatWidth));
+    const pad = item.repeated ? REPEAT_PAD * box.scale : 0;
     await svg2pdf(drawing.svg, doc, {
-      x: box.x,
+      x: box.x + pad,
       y: box.y + options.barHeader * box.scale,
       width: drawing.width * box.scale,
       height: drawing.height * box.scale,
     });
+    if (item.repeated) {
+      drawRepeatBarlines(box, staffLines(drawing.svg));
+    }
     // The number stays over the symbols of the top row.
     const size = Math.min(
       Math.max(LABEL_FONT_SIZE, (9 * box.scale) / MM_PER_POINT),
@@ -222,7 +282,14 @@ export async function createLibraryPdf(options: LibraryPdfOptions) {
     );
     const baseline = box.y + size * MM_PER_POINT * 0.72 + 0.3;
     const room = box.width - 1.2;
-    const used = fitText(item.label, box.x + 0.6, baseline, size, room);
+    const used = fitText(
+      item.label,
+      box.x + 0.6,
+      baseline,
+      size,
+      drawing.chord ? room * 0.6 : room,
+      item.repeated,
+    );
     if (drawing.chord) {
       font(size, true);
       const chordRoom = room - used - 0.8;

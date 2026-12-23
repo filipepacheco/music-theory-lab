@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 - Repeated bars in the Biblioteca PDF
+
+- **Added**: "Compactar compassos repetidos", on by default, next to the PDF
+  format. Equal bars in a row print one time between repeat barlines, with
+  their range and count (`3–10 ×8`). A fill or a variation stays written out,
+  and a run stops at the end of its section. The screen and the playback do
+  not change.
+
 ## 2026-12-23 - Biblioteca PDF on one page
 
 - **Added**: "Exportar PDF" in the bass and drum charts of the Biblioteca, for

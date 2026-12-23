@@ -573,6 +573,25 @@ export function degreeLanePlaces(
   return places;
 }
 
+/**
+ * Joins consecutive bars with the same drawing. Pass the items of one section,
+ * so that a run never crosses into the next one.
+ */
+export function barRuns(
+  items: readonly SectionBlockItem[],
+  drawing: (bar: number) => string,
+): { item: SectionBlockItem; count: number }[] {
+  const runs: { item: SectionBlockItem; count: number }[] = [];
+  let previous: string | null = null;
+  for (const item of items) {
+    const drawn = item.kind === 'bar' ? drawing(item.bar) : null;
+    if (drawn !== null && drawn === previous) runs[runs.length - 1].count += 1;
+    else runs.push({ item, count: 1 });
+    previous = drawn;
+  }
+  return runs;
+}
+
 export function repeatsAbove(
   block: BassChartSectionBlock,
   barsPerRow: number,

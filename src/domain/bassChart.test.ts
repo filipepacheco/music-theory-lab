@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeNoteIndexes,
   barIndexAt,
+  barRuns,
   barsRepeatingAbove,
   buildBassChart,
   degreeLanePlaces,
@@ -616,5 +617,37 @@ describe('queries', () => {
     expect(sectionLabel('weirdpart')).toBe('Weirdpart');
     expect(tuningLabel([0, 0, 0, 0])).toBe('E A D G');
     expect(tuningLabel([-2, 0, 0, 0])).toBe('D A D G');
+  });
+});
+
+describe('barRuns', () => {
+  const runs = (drawings: string) =>
+    barRuns(
+      [...drawings].map((drawing, bar) =>
+        drawing === '-'
+          ? { kind: 'rest' as const, startBar: bar, count: 1 }
+          : { kind: 'bar' as const, bar },
+      ),
+      (bar) => drawings[bar],
+    ).map(({ item, count }) => [
+      item.kind === 'bar' ? item.bar : 'rest',
+      count,
+    ]);
+
+  it('joins equal bars in a row and keeps a fill apart', () => {
+    expect(runs('aaaba')).toEqual([
+      [0, 3],
+      [3, 1],
+      [4, 1],
+    ]);
+  });
+
+  it('does not join bars across a rest, or join rests', () => {
+    expect(runs('aa--a')).toEqual([
+      [0, 2],
+      ['rest', 1],
+      ['rest', 1],
+      [4, 1],
+    ]);
   });
 });

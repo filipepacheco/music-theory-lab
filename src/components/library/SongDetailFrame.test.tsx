@@ -19,6 +19,13 @@ import { confirmDialog } from '@/services/confirm';
 import { fixtureDrumChart, type HitSpec } from '@/domain/drumChartFixture';
 import type { LabelLane } from '@/domain/bassChart';
 
+const savePdf = vi.hoisted(() => vi.fn());
+// Its build for Node does not load outside a browser.
+vi.mock('svg2pdf.js', () => ({ svg2pdf: vi.fn() }));
+vi.mock('@/utils/exportLibraryPdf', async (original) => ({
+  ...(await original<typeof import('@/utils/exportLibraryPdf')>()),
+  exportLibraryPdf: savePdf,
+}));
 const state = vi.hoisted(() => ({ seeks: [] as number[] }));
 vi.mock('@/services/confirm', () => ({
   confirmDialog: vi.fn(() => Promise.resolve(true)),
@@ -51,6 +58,18 @@ const barDrawing = (bar: number): string | null => {
     .map((hit) => `${hit.piece}@${hit.beatInBar}`);
   return cells.length > 0 ? cells.join(',') : null;
 };
+// Each bar draws its number and sign apart, as the real parts do.
+const pdfBar = (bar: number, { sectionStart }: { sectionStart: boolean }) => ({
+  minBeatWidth: 10,
+  draw: (beatWidth: number) => (
+    <div>
+      <svg width={beatWidth * 4} height={40} aria-label={`Compasso ${bar + 1}`}>
+        {sectionStart && <rect data-clef />}
+        <text fontSize={8}>{barDrawing(bar)}</text>
+      </svg>
+    </div>
+  ),
+});
 const sectionLayout = () => null;
 const LINE_START_WIDTH = 50;
 const rowLabels: LineStart<null> = {
@@ -123,6 +142,7 @@ function Part({
         </button>
       )}
       lineStart={lineStart}
+      pdfBar={pdfBar}
       legend="Cada linha é uma peça."
       dock={{
         label: 'Painel da parte',
@@ -249,7 +269,11 @@ describe('frame of the song detail', () => {
       [...document.querySelectorAll('input[type="checkbox"]')].map(
         (input) => input.parentElement?.textContent,
       ),
-    ).toEqual(['Acompanhar a reprodução', 'Marcar repetições']);
+    ).toEqual([
+      'Compactar compassos repetidos',
+      'Acompanhar a reprodução',
+      'Marcar repetições',
+    ]);
     expect(
       [...document.querySelectorAll('select')].map((select) =>
         select.getAttribute('aria-label'),
@@ -259,6 +283,40 @@ describe('frame of the song detail', () => {
       'Compassos por linha de todas as seções',
       'Compassos por linha em Intro',
       'Compassos por linha em Verso',
+    ]);
+  });
+
+  it('joins equal bars of the PDF by default, and writes them all out when off', async () => {
+    render(<Part />);
+    const toggle = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Compactar compassos repetidos',
+    });
+    expect(toggle.checked).toBe(true);
+    const verseLabels = async (exports: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+      await waitFor(() => expect(savePdf).toHaveBeenCalledTimes(exports), {
+        timeout: 4000,
+      });
+      const verse = savePdf.mock.calls[exports - 1][0].sections[1];
+      return verse.items.map((item: { label: string }) => item.label);
+    };
+    expect(await verseLabels(1)).toEqual(['3–9  ×7', '10']);
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Exportar PDF' })
+          .disabled,
+      ).toBe(false),
+    );
+    expect(await verseLabels(2)).toEqual([
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+      '10',
     ]);
   });
 
