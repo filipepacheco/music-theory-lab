@@ -3,6 +3,7 @@ import { lazy, Suspense, useLayoutEffect } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import Header from '@/components/layout/Header';
 import KeySelector from '@/components/layout/KeySelector';
+import VersionFooter from '@/components/layout/VersionFooter';
 import BottomNav from '@/components/layout/BottomNav';
 import HarmonicFieldModule from '@/components/harmonicField/HarmonicFieldModule';
 import ConfirmHost from '@/components/shared/ConfirmHost';
@@ -105,6 +106,7 @@ export default function App() {
           )}
         </main>
 
+        <VersionFooter />
         <BottomNav />
         <ConfirmHost />
       </div>
