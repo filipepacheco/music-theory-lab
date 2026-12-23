@@ -45,6 +45,7 @@
     "sql.js": "^1.14.0",
     "svg2pdf.js": "^2.8.1",
     "tone": "^15.1.22",
+    "wasm-media-encoders": "^0.7.0",
     "ww2ogg-ts": "^0.2.0",
     "zustand": "^5.0.11"
   }

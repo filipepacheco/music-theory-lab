@@ -55,7 +55,7 @@ Open the doc **before** you edit anything in its trigger column:
 | Read | Before you touch |
 |---|---|
 | `docs/architecture/audio.md` | `playbackEngine.ts`, `useSynth`, `useMetronome`, tone presets, `ProgressionExamples`, any Tone.js callback |
-| `docs/architecture/persistence-and-sync.md` | `db.ts`, `savedLibrary.ts`, `sync.ts`, `useCollection`, any file in `api/`, the `TURSO_*` env vars |
+| `docs/architecture/persistence-and-sync.md` | `db.ts`, `savedLibrary.ts`, `sync.ts`, `chartAudioSync.ts`, `useCollection`, any file in `api/`, the `TURSO_*` env vars |
 | `docs/architecture/song-documents.md` | Progression steps, the chromatic chord picker, `transcription/`, `gp*.ts`, `structure/`, `structureDocument.ts`, the quiz files |
 | `docs/architecture/bass-charts.md` | `components/library/`, `services/rocksmith/`, `services/midi/`, `bassSynthTransport.ts`, `domain/bass*.ts`, `midiBassChart.ts`, `circleOfFifths.ts` |
 | `docs/library-imports.md` | The Guitar Pro import of the Biblioteca, transposition, chart persistence |

@@ -59,6 +59,12 @@ const PART_CHOICE_LABEL: Record<ChartPart, string> = {
   drums: 'Bateria',
 };
 
+const AUDIO_SYNC_TEXT = {
+  syncing: 'Enviando gravações…',
+  synced: 'Gravações salvas on-line.',
+  offline: 'As gravações ainda não foram todas enviadas.',
+};
+
 export default function LibraryModule() {
   const [tracks, setTracks] = useState<LibraryIndexEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +82,7 @@ export default function LibraryModule() {
     importFile,
     remove,
     syncStatus,
+    audioSyncStatus,
     synchronize,
     settingsRevision,
   } = useRocksmithCharts();
@@ -374,9 +381,10 @@ export default function LibraryModule() {
             {syncStatus === 'syncing'
               ? 'Sincronizando linhas de baixo…'
               : syncStatus === 'synced'
-                ? 'Linhas de baixo salvas on-line. Áudio vinculado fica neste dispositivo.'
+                ? `Linhas de baixo salvas on-line. ${AUDIO_SYNC_TEXT[audioSyncStatus]}`
                 : 'Sem sincronização: as linhas salvas neste dispositivo serão reenviadas.'}
-            {syncStatus === 'offline' && (
+            {(syncStatus === 'offline' ||
+              (syncStatus === 'synced' && audioSyncStatus === 'offline')) && (
               <button
                 type="button"
                 onClick={() => void synchronize()}

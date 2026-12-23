@@ -11,6 +11,7 @@ import {
   type PlaybackPart,
 } from '@/domain/songPartsPlayback';
 import { bassSynthNotes } from '@/services/bassSynthTransport';
+import { chartAudioSync } from '@/services/chartAudioSync';
 import { partChartId } from '@/services/chartId';
 import type { LibraryAudioState } from '@/services/libraryAudioSession';
 import { ensureAudio, playbackEngine } from '@/services/playbackEngine';
@@ -179,7 +180,13 @@ export function useSongPartsPlayback(
       .then((audio) => {
         if (!live) return;
         setLoaded((current) =>
-          current ? { ...current, partnerRecording: audio !== null } : current,
+          current
+            ? {
+                ...current,
+                partnerRecording:
+                  audio !== null || chartAudioSync.index().has(partnerId),
+              }
+            : current,
         );
       })
       .catch(() => {});

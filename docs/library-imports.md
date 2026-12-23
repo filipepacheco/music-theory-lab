@@ -68,9 +68,9 @@ use with the deployment's existing `TURSO_DATABASE_URL` and
 
 The browser keeps charts in IndexedDB and uploads titles, artists, album,
 source filename, tuning, timing, sections and bass notes. Original imported
-files and extracted or attached recordings are not uploaded. On another
-device the chart can play through the existing sampled bass without its
-recording. The line lengths, the bar octaves, and the transposition sync with
+files are not uploaded. Extracted and attached recordings are: another device
+downloads the recording when it opens the chart (see
+`docs/architecture/persistence-and-sync.md`). The line lengths, the bar octaves, and the transposition sync with
 the chart settings. The view mode and manually chosen analysis keys stay
 local.
 
@@ -91,6 +91,6 @@ npx vitest run src/services/gp/importGpChart.test.ts src/services/bassChartSync.
 
 Import a `.gp` in Biblioteca, enable “Mostrar graus” and play the chart.
 Check that it remains available after reloading and appears on a second
-device after deployment. A linked recording is local to its device.
+device after deployment, with its linked recording.
 
 ![GP import with the existing bass analysis enabled](screenshots/library-gp-import.png)
