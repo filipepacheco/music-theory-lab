@@ -70,6 +70,7 @@ function browser(source: string) {
   };
   type Event = {
     request?: Request;
+    data?: unknown;
     waitUntil: (promise: Promise<unknown>) => void;
     respondWith: (promise: Promise<Response>) => void;
   };
@@ -102,11 +103,12 @@ function browser(source: string) {
       skipWaiting,
     },
   });
-  async function dispatch(name: string, request?: Request) {
+  async function dispatch(name: string, request?: Request, data?: unknown) {
     const pending: Promise<unknown>[] = [];
     let response: Promise<Response> | undefined;
     listeners.get(name)?.({
       request,
+      data,
       waitUntil: (promise) => {
         pending.push(promise);
       },
@@ -270,11 +272,22 @@ it('replaces only this app caches on activation and gives changed releases a new
   expect(app.claim).toHaveBeenCalledOnce();
 });
 
+it('takes over at once only when the page asks for it', async () => {
+  const app = browser(worker());
+  await app.dispatch('install');
+  await app.dispatch('message', undefined, 'other');
+  expect(app.skipWaiting).not.toHaveBeenCalled();
+  await app.dispatch('message', undefined, 'skip-waiting');
+  expect(app.skipWaiting).toHaveBeenCalledOnce();
+});
+
 it('registers at startup only in production and tolerates unavailable or rejected registration', async () => {
   const { registerOfflineWorker } =
     await import('@/services/offlineRegistration');
-  const register = vi.fn(async () => ({}));
-  vi.stubGlobal('navigator', { serviceWorker: { register } });
+  const register = vi.fn(async () => ({ addEventListener: () => {} }));
+  vi.stubGlobal('navigator', {
+    serviceWorker: { register, addEventListener: () => {} },
+  });
   try {
     vi.stubEnv('PROD', false);
     await registerOfflineWorker();

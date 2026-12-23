@@ -34,6 +34,11 @@ self.addEventListener('install', (event) => {
   );
 });
 
+// The page asks for this when the user accepts the new version.
+self.addEventListener('message', (event) => {
+  if (event.data === 'skip-waiting') void self.skipWaiting();
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {

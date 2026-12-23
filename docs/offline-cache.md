@@ -48,7 +48,11 @@ um worker de produção.
 
 O nome `music-theory-lab-offline-<hash>` depende dos bytes do build, arquivos
 públicos, lista de samples e código do worker. Uma versão nova termina sua
-instalação e espera as abas da versão anterior fecharem. Na ativação, apaga
+instalação e espera as abas da versão anterior fecharem, ou o botão
+“Atualizar” do cabeçalho (`src/services/appUpdate.ts`), que manda
+`skip-waiting` ao worker e recarrega a aba. As outras abas não recarregam: só
+mostram o aviso. O app procura uma versão nova ao abrir, ao receber foco e a
+cada 30 minutos. Na ativação, apaga
 somente caches antigos com esse prefixo. Os arquivos da Library
 (`music-theory-lab-offline-library`) e os samples do CDN
 (`music-theory-lab-offline-samples`) ficam em caches próprios, que a

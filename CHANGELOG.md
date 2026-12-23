@@ -11,10 +11,12 @@
   The ride is a diamond. The screen keeps the drum grid.
 ## 2026-12-23 - App version
 
-- **Added**: the footer of each screen shows the version that is running: the
-  commit, linked to GitHub, and its date. A preview deploy says "prévia". The
-  offline copy opens first, so after a deploy the old version can show until
-  all the tabs of the app are closed and it opens again.
+- **Added**: the header of each screen shows the version that is running: the
+  commit, linked to GitHub, and its date. A preview deploy says "prévia".
+- **Added**: "Nova versão disponível" shows in the header when a deploy is
+  downloaded and ready, and "Atualizar" opens it. Before, the old version
+  stayed until all the tabs of the app were closed. The app looks for a new
+  version when it opens, when it gets the focus, and every 30 minutes.
 
 ## 2026-12-23 - Recordings on all devices
 
