@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   listDelayMs: 0,
   sync: vi.fn(),
   syncSettings: vi.fn(),
+  syncAudio: vi.fn(),
   importGp: vi.fn(),
 }));
 vi.mock('@/services/rocksmithLibrary', () => ({
@@ -48,6 +49,9 @@ vi.mock('@/services/rocksmithLibrary', () => ({
   },
 }));
 vi.mock('@/services/bassChartSync', () => ({ syncBassCharts: state.sync }));
+vi.mock('@/services/chartAudioSync', () => ({
+  chartAudioSync: { synchronize: state.syncAudio },
+}));
 vi.mock('@/services/chartSettingsSync', () => ({
   syncChartSettings: state.syncSettings,
 }));
@@ -69,6 +73,7 @@ beforeEach(() => {
   state.listReads = 0;
   state.listDelayMs = 0;
   state.sync.mockReset().mockResolvedValue(undefined);
+  state.syncAudio.mockReset().mockResolvedValue(undefined);
   state.syncSettings.mockReset().mockResolvedValue(undefined);
   state.importGp
     .mockReset()
@@ -77,6 +82,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Biblioteca import and refresh', () => {
+  it('does not hold the chart status for a slow recording upload', async () => {
+    let finish = () => {};
+    state.syncAudio.mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const { result } = renderHook(useRocksmithCharts);
+    await waitFor(() => expect(result.current.syncStatus).toBe('synced'));
+    expect(result.current.audioSyncStatus).toBe('syncing');
+    await act(async () => finish());
+    expect(result.current.audioSyncStatus).toBe('synced');
+  });
+
   it('keeps supported types in the guidance when an importer rejects the content', async () => {
     state.importGp.mockRejectedValue(new Error('invalid score'));
     const { result } = renderHook(useRocksmithCharts);

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useCloudAudioIndex } from '@/hooks/useCloudAudioIndex';
+import { chartAudioSync } from '@/services/chartAudioSync';
 import {
   rocksmithLibrary,
   type StoredChartAudio,
@@ -13,6 +15,7 @@ export type RocksmithAudioState =
       fileName: string;
       origin: StoredChartAudio['origin'];
       playable: boolean;
+      updatedAt?: string;
     };
 
 function canPlay(blob: Blob): boolean {
@@ -29,13 +32,26 @@ export function useRocksmithAudio(chartId: string) {
   });
   const [revision, setRevision] = useState(0);
   const [saveError, setSaveError] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
+  const cloud = useCloudAudioIndex().get(chartId);
 
   useEffect(() => {
     let cancelled = false;
     let url: string | null = null;
     setState({ status: 'loading' });
+    setDownloadError(false);
     rocksmithLibrary
       .getAudio(chartId)
+      .catch(() => null)
+      .then(async (local) => {
+        if (local || cancelled) return local;
+        try {
+          return await chartAudioSync.download(chartId);
+        } catch {
+          if (!cancelled) setDownloadError(true);
+          return null;
+        }
+      })
       .then((audio) => {
         if (cancelled) return;
         if (!audio) {
@@ -49,6 +65,7 @@ export function useRocksmithAudio(chartId: string) {
           fileName: audio.fileName,
           origin: audio.origin,
           playable: canPlay(audio.blob),
+          updatedAt: audio.updatedAt,
         });
       })
       .catch(() => {
@@ -59,6 +76,13 @@ export function useRocksmithAudio(chartId: string) {
       if (url) URL.revokeObjectURL(url);
     };
   }, [chartId, revision]);
+
+  // The list can arrive after the song opened with no recording.
+  const waiting = state.status === 'missing' && !downloadError;
+  const inCloud = cloud !== undefined;
+  useEffect(() => {
+    if (waiting && inCloud) setRevision((r) => r + 1);
+  }, [waiting, inCloud]);
 
   const attach = useCallback(
     async (file: File) => {
@@ -71,6 +95,7 @@ export function useRocksmithAudio(chartId: string) {
           origin: 'local',
         });
         setRevision((r) => r + 1);
+        void chartAudioSync.synchronize().catch(() => {});
       } catch {
         setSaveError(true);
       }
@@ -78,5 +103,10 @@ export function useRocksmithAudio(chartId: string) {
     [chartId],
   );
 
-  return { audioState: state, attach, saveError };
+  const savedOnline =
+    inCloud &&
+    state.status === 'ready' &&
+    (!state.updatedAt || cloud.updatedAt >= state.updatedAt);
+
+  return { audioState: state, attach, saveError, downloadError, savedOnline };
 }

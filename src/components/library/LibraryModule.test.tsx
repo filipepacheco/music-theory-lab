@@ -89,6 +89,7 @@ vi.mock('@/hooks/useRocksmithCharts', () => ({
       importFile: state.importFile,
       remove: vi.fn(),
       syncStatus: 'synced',
+      audioSyncStatus: 'synced',
       synchronize: vi.fn(),
     };
   },

@@ -1,3 +1,4 @@
+import type { ChartAudioOrigin } from '@/domain/chartAudio';
 import type { Chart } from '@/domain/drumChart';
 import {
   isNewerChartRecord,
@@ -29,7 +30,14 @@ export interface StoredChartAudio {
   chartId: string;
   fileName: string;
   blob: Blob;
-  origin: 'psarc' | 'rb3con' | 'local';
+  origin: ChartAudioOrigin;
+  /** The version for the cloud. The library sets it on each save. */
+  updatedAt?: string;
+}
+
+export interface ChartAudioVersion {
+  chartId: string;
+  updatedAt?: string;
 }
 
 export interface RocksmithLibraryRepository {
@@ -37,6 +45,11 @@ export interface RocksmithLibraryRepository {
   getChart(chartId: string): Promise<Chart | null>;
   getAudio(chartId: string): Promise<StoredChartAudio | null>;
   listAudioIds(): Promise<string[]>;
+  listAudioVersions(): Promise<ChartAudioVersion[]>;
+  /** Gives a version to a recording saved before versions existed. */
+  stampAudio(chartId: string): Promise<void>;
+  /** Stores a cloud recording, unless this browser has a later one. */
+  applyAudio(audio: StoredChartAudio): Promise<void>;
   save(chart: Chart, audio: StoredChartAudio | null): Promise<void>;
   saveAudio(audio: StoredChartAudio): Promise<void>;
   remove(chartId: string): Promise<void>;
@@ -62,6 +75,12 @@ function transactionComplete(transaction: IDBTransaction): Promise<void> {
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
   });
+}
+
+/** Later than the version it replaces, even when the clock is behind. */
+function versionAfter(current: StoredChartAudio | undefined): string {
+  const previous = current?.updatedAt ? Date.parse(current.updatedAt) + 1 : 0;
+  return new Date(Math.max(Date.now(), previous)).toISOString();
 }
 
 function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
@@ -185,10 +204,12 @@ export function createIndexedDbRocksmithLibrary(
         });
         if (audio) {
           const store = transaction.objectStore(AUDIO_STORE);
-          const alreadyLinked =
-            audio.origin === 'rb3con' &&
-            (await requestResult(store.getKey(chart.id))) !== undefined;
-          if (!alreadyLinked) store.put(audio);
+          const current = await requestResult<StoredChartAudio | undefined>(
+            store.get(chart.id),
+          );
+          if (audio.origin !== 'rb3con' || !current) {
+            store.put({ ...audio, updatedAt: versionAfter(current) });
+          }
         }
         await transactionComplete(transaction);
       }),
@@ -196,8 +217,61 @@ export function createIndexedDbRocksmithLibrary(
     saveAudio: (audio) =>
       withDatabase(factory, async (database) => {
         const transaction = database.transaction(AUDIO_STORE, 'readwrite');
-        transaction.objectStore(AUDIO_STORE).put(audio);
+        const store = transaction.objectStore(AUDIO_STORE);
+        const current = await requestResult<StoredChartAudio | undefined>(
+          store.get(audio.chartId),
+        );
+        store.put({ ...audio, updatedAt: versionAfter(current) });
         await transactionComplete(transaction);
+      }),
+
+    listAudioVersions: () =>
+      withDatabase(factory, async (database) => {
+        const transaction = database.transaction(AUDIO_STORE, 'readonly');
+        const audios = await requestResult<StoredChartAudio[]>(
+          transaction.objectStore(AUDIO_STORE).getAll(),
+        );
+        return audios.map(({ chartId, updatedAt }) => ({ chartId, updatedAt }));
+      }),
+
+    stampAudio: (chartId) =>
+      withDatabase(factory, async (database) => {
+        const transaction = database.transaction(AUDIO_STORE, 'readwrite');
+        const done = transactionComplete(transaction);
+        const store = transaction.objectStore(AUDIO_STORE);
+        const request = store.get(chartId);
+        request.onsuccess = () => {
+          const current = request.result as StoredChartAudio | undefined;
+          if (current && !current.updatedAt) {
+            store.put({ ...current, updatedAt: versionAfter(current) });
+          }
+        };
+        await done;
+      }),
+
+    applyAudio: (audio) =>
+      withDatabase(factory, async (database) => {
+        const transaction = database.transaction(
+          [CHART_STORE, AUDIO_STORE],
+          'readwrite',
+        );
+        const done = transactionComplete(transaction);
+        const store = transaction.objectStore(AUDIO_STORE);
+        const chart = transaction
+          .objectStore(CHART_STORE)
+          .getKey(audio.chartId);
+        const request = store.get(audio.chartId);
+        request.onsuccess = () => {
+          const current = request.result as StoredChartAudio | undefined;
+          const newer =
+            !current ||
+            (current.updatedAt !== undefined &&
+              audio.updatedAt !== undefined &&
+              audio.updatedAt > current.updatedAt);
+          // The chart can be deleted while its recording downloads.
+          if (chart.result !== undefined && newer) store.put(audio);
+        };
+        await done;
       }),
 
     remove: (chartId) =>
@@ -315,6 +389,11 @@ export const rocksmithLibrary: RocksmithLibraryRepository = {
   getChart: (id) => createIndexedDbRocksmithLibrary(indexedDB).getChart(id),
   getAudio: (id) => createIndexedDbRocksmithLibrary(indexedDB).getAudio(id),
   listAudioIds: () => createIndexedDbRocksmithLibrary(indexedDB).listAudioIds(),
+  listAudioVersions: () =>
+    createIndexedDbRocksmithLibrary(indexedDB).listAudioVersions(),
+  stampAudio: (id) => createIndexedDbRocksmithLibrary(indexedDB).stampAudio(id),
+  applyAudio: (audio) =>
+    createIndexedDbRocksmithLibrary(indexedDB).applyAudio(audio),
   save: (chart, audio) =>
     createIndexedDbRocksmithLibrary(indexedDB).save(chart, audio),
   saveAudio: (audio) =>

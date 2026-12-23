@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 - Recordings on all devices
+
+- **Added**: the recording of an imported chart is saved on-line with the
+  chart. Import a `.rb3con` (or a `.psarc`, or attach an audio file) on one
+  device, and another device downloads the recording when it opens the song.
+  Recordings already in a browser are sent the next time its Biblioteca opens.
+
 ## 2026-12-06 - A linked recording that will not open
 
 - **Fixed**: when the browser could not open a chart's linked recording (for

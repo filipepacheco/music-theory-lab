@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Chart } from '@/domain/drumChart';
 import type { ChartSummary } from '@/domain/chartSummary';
 import { rocksmithLibrary } from '@/services/rocksmithLibrary';
+import { chartAudioSync } from '@/services/chartAudioSync';
 import { syncBassCharts } from '@/services/bassChartSync';
 import { syncChartSettings } from '@/services/chartSettingsSync';
 
@@ -87,6 +88,9 @@ export function useRocksmithCharts() {
   const [syncStatus, setSyncStatus] = useState<
     'syncing' | 'synced' | 'offline'
   >('syncing');
+  const [audioSyncStatus, setAudioSyncStatus] = useState<
+    'syncing' | 'synced' | 'offline'
+  >('syncing');
   const [importStatus, setImportStatus] = useState<RocksmithImportStatus>({
     state: 'idle',
   });
@@ -144,8 +148,15 @@ export function useRocksmithCharts() {
 
   const synchronize = useCallback(async () => {
     setSyncStatus('syncing');
+    setAudioSyncStatus('syncing');
+    const charts = syncBassCharts();
+    // An upload can take minutes, so the charts do not wait for it.
+    chartAudioSync.synchronize(charts).then(
+      () => setAudioSyncStatus('synced'),
+      () => setAudioSyncStatus('offline'),
+    );
     const results = await Promise.allSettled([
-      syncBassCharts(),
+      charts,
       syncChartSettings().finally(() =>
         setSettingsRevision((revision) => revision + 1),
       ),
@@ -235,6 +246,7 @@ export function useRocksmithCharts() {
     importFile,
     remove,
     syncStatus,
+    audioSyncStatus,
     synchronize,
     settingsRevision,
   };

@@ -91,6 +91,8 @@ interface Props<L> {
   recording: {
     state: RocksmithAudioState;
     saveError: boolean;
+    downloadError?: boolean;
+    savedOnline?: boolean;
     onAttach: (file: File) => Promise<void>;
     /** The linked file is there, but the browser could not open it. */
     failed: boolean;
@@ -291,6 +293,8 @@ export default function SongDetailFrame<L>({
       <LinkedRecording
         state={recording.state}
         saveError={recording.saveError}
+        downloadError={recording.downloadError}
+        savedOnline={recording.savedOnline}
         onAttach={recording.onAttach}
         failed={recording.failed}
         fallbackNote={recording.fallbackNote}
@@ -720,6 +724,8 @@ function FrameSection<L>({
 function LinkedRecording({
   state,
   saveError,
+  downloadError,
+  savedOnline,
   onAttach,
   failed,
   fallbackNote,
@@ -727,6 +733,8 @@ function LinkedRecording({
 }: {
   state: RocksmithAudioState;
   saveError: boolean;
+  downloadError?: boolean;
+  savedOnline?: boolean;
   onAttach: (file: File) => Promise<void>;
   failed: boolean;
   fallbackNote: string;
@@ -750,11 +758,15 @@ function LinkedRecording({
             : ready
               ? ready.origin !== 'local'
                 ? `Áudio extraído do pacote: ${ready.fileName}`
-                : `Áudio local: ${ready.fileName}`
+                : `Áudio vinculado: ${ready.fileName}`
               : missingNote}{' '}
-          <span className="text-text-muted">
-            O áudio fica somente neste navegador.
-          </span>
+          {ready && (
+            <span className="text-text-muted">
+              {savedOnline
+                ? 'Salvo on-line.'
+                : 'Ainda somente neste navegador: o envio é automático.'}
+            </span>
+          )}
         </p>
       </div>
       <input
@@ -784,6 +796,12 @@ function LinkedRecording({
         <p role="alert" className="text-small text-text-error">
           Este navegador não conseguiu abrir o áudio: {fallbackNote}. Vincule
           uma versão em MP3 da mesma gravação para tocar junto com ela.
+        </p>
+      )}
+      {downloadError && (
+        <p role="alert" className="text-small text-text-error">
+          Não foi possível baixar a gravação salva on-line. Verifique a conexão
+          e abra a música de novo.
         </p>
       )}
       {saveError && (

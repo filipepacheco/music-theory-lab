@@ -12,7 +12,7 @@ Accepts Rocksmith 2014 `.psarc` packages, entirely in the browser.
 | `services/rocksmith/sng.ts` | Decrypts (AES-CTR, PC or Mac key) and walks the binary arrangement. |
 | `services/rocksmith/wemAudio.ts` | Lazy-loaded. Repackages the Wwise song stream as Ogg Vorbis with `ww2ogg-ts`. |
 | `domain/bassChart.ts` | Keeps the hardest difficulty level of each phrase. Places notes on the beat grid of the chart (12 ticks per beat). Merges consecutive Rocksmith sections. |
-| `services/rocksmithLibrary.ts` | Charts and audio persist only in IndexedDB. |
+| `services/rocksmithLibrary.ts` | Charts and audio in IndexedDB. Both sync to the cloud; see `persistence-and-sync.md` for the audio. |
 
 - The stream does not say its codebook set. Official packages need aoTuV 6.03; some custom songs need the standard set. `wemAudio.ts` tries aoTuV first, decodes the first 64 KB (whole Ogg pages) with `@wasm-audio-decoders/ogg-vorbis`, and falls back to the standard set on any decode error.
 - The user can attach an audio file of their own (for example MP3 where Ogg is not supported).
