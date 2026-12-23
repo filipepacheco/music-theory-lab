@@ -190,8 +190,10 @@ try {
   );
   const installed = await evaluate(`(async () => {
     const names = await caches.keys();
-    const name = names.find(name => name.startsWith('music-theory-lab-offline-'));
-    const urls = (await (await caches.open(name)).keys()).map(r => r.url);
+    const name = names.find(name => /^music-theory-lab-offline-[a-f0-9]{20}$/.test(name));
+    const files = await (await caches.open(name)).keys();
+    const samples = await (await caches.open('music-theory-lab-offline-samples')).keys();
+    const urls = [...files, ...samples].map(r => r.url);
     return { name, urls };
   })()`);
   assert(installed.urls.some((url) => url.endsWith('/index.html')));

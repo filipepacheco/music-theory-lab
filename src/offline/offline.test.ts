@@ -61,6 +61,12 @@ function browser(source: string) {
         },
       };
     },
+    async match(request: Request, options?: CacheQueryOptions) {
+      for (const name of stores.keys()) {
+        const cached = await (await caches.open(name)).match(request, options);
+        if (cached) return cached;
+      }
+    },
     async keys() {
       return [...stores.keys()];
     },
@@ -71,10 +77,12 @@ function browser(source: string) {
   type Event = {
     request?: Request;
     data?: unknown;
+    source: { postMessage: (message: string) => void };
     waitUntil: (promise: Promise<unknown>) => void;
     respondWith: (promise: Promise<Response>) => void;
   };
   const listeners = new Map<string, (event: Event) => void>();
+  const postMessage = vi.fn();
   const unregister = vi.fn(async () => true);
   const claim = vi.fn(async () => {});
   const skipWaiting = vi.fn(async () => {});
@@ -89,6 +97,7 @@ function browser(source: string) {
   runInNewContext(source, {
     caches,
     fetch: network,
+    AbortSignal,
     Request,
     Response,
     Headers,
@@ -109,6 +118,7 @@ function browser(source: string) {
     listeners.get(name)?.({
       request,
       data,
+      source: { postMessage },
       waitUntil: (promise) => {
         pending.push(promise);
       },
@@ -120,7 +130,15 @@ function browser(source: string) {
     await Promise.all(pending);
     return result;
   }
-  return { caches, network, dispatch, unregister, claim, skipWaiting };
+  return {
+    postMessage,
+    caches,
+    network,
+    dispatch,
+    unregister,
+    claim,
+    skipWaiting,
+  };
 }
 
 const shell = {
@@ -157,7 +175,7 @@ it('installs the shell, lazy chunks, WASM, fonts, all samplers and drums', async
   expect(downloads.some((url) => url.includes('/fonts/'))).toBe(true);
 });
 
-it('downloads Library files only on first opening, then serves them offline', async () => {
+it('refreshes Library JSON when online and keeps the latest copy offline', async () => {
   const app = browser(worker());
   await app.dispatch('install');
   expect(
@@ -170,9 +188,11 @@ it('downloads Library files only on first opening, then serves them offline', as
   );
   const first = await app.dispatch('fetch', request);
   expect(await first?.text()).toBe(request.url);
+  app.network.mockResolvedValueOnce(new Response('updated'));
+  expect(await (await app.dispatch('fetch', request))?.text()).toBe('updated');
   app.network.mockRejectedValue(new Error('Offline'));
   const second = await app.dispatch('fetch', request);
-  expect(await second?.text()).toBe(request.url);
+  expect(await second?.text()).toBe('updated');
 });
 
 it('keeps a whole audio file from its first range request and supports offline HEAD probes and seeking', async () => {
@@ -262,7 +282,7 @@ it('replaces only this app caches on activation and gives changed releases a new
   await app.caches.open('another-app');
   await app.dispatch('install');
   expect(await app.caches.keys()).toContain('music-theory-lab-offline-old');
-  expect(app.skipWaiting).not.toHaveBeenCalled();
+  expect(app.skipWaiting).toHaveBeenCalledOnce();
   await app.dispatch('activate');
   const names = await app.caches.keys();
   expect(names).not.toContain('music-theory-lab-offline-old');
@@ -272,13 +292,64 @@ it('replaces only this app caches on activation and gives changed releases a new
   expect(app.claim).toHaveBeenCalledOnce();
 });
 
-it('takes over at once only when the page asks for it', async () => {
+it('keeps just the previous release for lazy modules in an older tab', async () => {
+  const app = browser(worker());
+  const oldest = 'music-theory-lab-offline-00000000000000000000';
+  const previous = 'music-theory-lab-offline-11111111111111111111';
+  const chunk = new Request(absolute('/assets/previous-12345678.js'));
+  await app.caches.open(oldest);
+  await (
+    await app.caches.open(previous)
+  ).put(chunk, new Response('old module'));
+  await app.dispatch('install');
+  await app.dispatch('activate');
+  expect(await app.caches.keys()).not.toContain(oldest);
+  app.network.mockRejectedValue(new Error('Offline'));
+  expect(await (await app.dispatch('fetch', chunk))?.text()).toBe('old module');
+});
+
+it('only notifies clients running an outdated entry point', async () => {
+  const app = browser(worker());
+  await app.dispatch('message', undefined, {
+    type: 'check-entry',
+    url: absolute('/assets/app.js'),
+  });
+  expect(app.postMessage).not.toHaveBeenCalled();
+  await app.dispatch('message', undefined, {
+    type: 'check-entry',
+    url: absolute('/assets/old.js'),
+  });
+  expect(app.postMessage).toHaveBeenCalledWith('app-outdated');
+});
+
+it('revalidates HTML on normal navigation and falls back on server errors', async () => {
   const app = browser(worker());
   await app.dispatch('install');
-  await app.dispatch('message', undefined, 'other');
-  expect(app.skipWaiting).not.toHaveBeenCalled();
-  await app.dispatch('message', undefined, 'skip-waiting');
+  const request = new Request(absolute('/'));
+  Object.defineProperty(request, 'mode', { value: 'navigate' });
+  app.network.mockResolvedValueOnce(new Response('new release'));
+  expect(await (await app.dispatch('fetch', request))?.text()).toBe(
+    'new release',
+  );
+  app.network.mockResolvedValueOnce(new Response('down', { status: 503 }));
+  expect(await (await app.dispatch('fetch', request))?.text()).toBe(
+    absolute('/index.html'),
+  );
+});
+
+it('activates even if a CDN sample fails and retries it on demand', async () => {
+  const app = browser(worker());
+  const url = 'https://tonejs.github.io/audio/salamander/C4.mp3';
+  app.network.mockImplementation(async (request) => {
+    if (key(request) === url) throw new Error('CDN down');
+    return new Response(key(request));
+  });
+  await app.dispatch('install');
   expect(app.skipWaiting).toHaveBeenCalledOnce();
+  app.network.mockResolvedValueOnce(new Response('sample'));
+  const request = new Request(url);
+  expect(await (await app.dispatch('fetch', request))?.text()).toBe('sample');
+  expect(await (await app.dispatch('fetch', request))?.text()).toBe('sample');
 });
 
 it('registers at startup only in production and tolerates unavailable or rejected registration', async () => {
@@ -383,10 +454,8 @@ it('documents a rollback copy command that installs the reviewed kill switch at 
 it('keeps the previous cache if a required install download fails', async () => {
   const app = browser(worker());
   await app.caches.open('music-theory-lab-offline-working');
-  app.network.mockRejectedValue(new Error('Sample host unavailable'));
-  await expect(app.dispatch('install')).rejects.toThrow(
-    'Sample host unavailable',
-  );
+  app.network.mockRejectedValue(new Error('App host unavailable'));
+  await expect(app.dispatch('install')).rejects.toThrow('App host unavailable');
   expect(await app.caches.keys()).toContain('music-theory-lab-offline-working');
   expect(app.claim).not.toHaveBeenCalled();
   expect(app.skipWaiting).not.toHaveBeenCalled();

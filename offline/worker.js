@@ -1,5 +1,5 @@
 const { cacheName, urls, samples } = __OFFLINE_MANIFEST__;
-// Library files and CDN samples do not change with a release, so they keep
+// Library files and CDN samples can be reused across releases, so they keep
 // their own caches across updates. The kill switch deletes them by prefix.
 const libraryCache = 'music-theory-lab-offline-library';
 const sampleCache = 'music-theory-lab-offline-samples';
@@ -20,8 +20,12 @@ async function installSamples() {
   const cached = await Promise.all(
     samples.map((url) => cache.match(absolute(url))),
   );
-  await cache.addAll(
-    samples.filter((_, index) => !cached[index]).map(download),
+  // A single unavailable CDN sample must not pin the app to an old build.
+  const signal = AbortSignal.timeout?.(15000);
+  await Promise.allSettled(
+    samples
+      .filter((_, index) => !cached[index])
+      .map((url) => cache.addAll([new Request(download(url), { signal })])),
   );
 }
 
@@ -29,20 +33,33 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.all([
       caches.open(cacheName).then((cache) => cache.addAll(urls.map(download))),
-      installSamples(),
-    ]),
+      installSamples().catch(() => {}),
+    ]).then(() => self.skipWaiting()),
   );
 });
 
-// The page asks for this when the user accepts the new version.
 self.addEventListener('message', (event) => {
-  if (event.data === 'skip-waiting') void self.skipWaiting();
+  if (
+    event.data?.type === 'check-entry' &&
+    !precachedUrls.has(event.data.url)
+  ) {
+    event.source?.postMessage('app-outdated');
+  }
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const names = await caches.keys();
+      // An open tab can still import lazy chunks from the previous build.
+      const previous = names
+        .filter(
+          (name) =>
+            /^music-theory-lab-offline-[a-f0-9]{20}$/.test(name) &&
+            name !== cacheName,
+        )
+        .pop();
+      if (previous) keptCaches.add(previous);
       await Promise.all(
         names
           .filter(
@@ -64,6 +81,22 @@ async function libraryFile(request) {
     return cached
       ? new Response(null, { status: 200, headers: cached.headers })
       : fetch(request);
+  }
+  if (new URL(request.url).pathname.endsWith('.json')) {
+    try {
+      const fresh = await downloadLibraryFile(
+        new Request(request, { cache: 'no-cache' }),
+        cache,
+      );
+      if (
+        !cached ||
+        (fresh.ok && !fresh.headers.get('content-type')?.includes('text/html'))
+      )
+        return fresh;
+    } catch (error) {
+      if (!cached) throw error;
+    }
+    return cached;
   }
   const response = cached || (await downloadLibraryFile(request, cache));
   const range = request.headers.get('range');
@@ -114,6 +147,26 @@ async function rangeResponse(response, range) {
   return new Response(body.slice(start, end + 1), { status: 206, headers });
 }
 
+async function navigate(request) {
+  try {
+    const response = await fetch(request, {
+      cache: 'no-cache',
+      signal: AbortSignal.timeout?.(8000),
+    });
+    if (response.ok) return response;
+    return (await cachedPage()) || response;
+  } catch (error) {
+    const page = await cachedPage();
+    if (!page) throw error;
+    return page;
+  }
+}
+
+async function cachedPage() {
+  const cache = await caches.open(cacheName);
+  return cache.match('/index.html', { ignoreVary: true });
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -129,15 +182,31 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const navigation =
     request.mode === 'navigate' && url.origin === self.location.origin;
+  if (navigation) {
+    event.respondWith(navigate(request));
+    return;
+  }
   const sample = sampleUrls.has(url.href);
-  if (navigation || sample || precachedUrls.has(url.href)) {
+  if (sample || precachedUrls.has(url.href)) {
     event.respondWith(
-      caches.open(sample ? sampleCache : cacheName).then(
-        async (cache) =>
-          (await cache.match(navigation ? '/index.html' : request, {
-            ignoreVary: true,
-          })) || fetch(request),
-      ),
+      caches.open(sample ? sampleCache : cacheName).then(async (cache) => {
+        const cached = await cache.match(request, { ignoreVary: true });
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (sample && response.ok) {
+          await cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      }),
+    );
+  } else if (
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/assets/')
+  ) {
+    event.respondWith(
+      caches
+        .match(request, { ignoreVary: true })
+        .then((cached) => cached || fetch(request)),
     );
   }
 });

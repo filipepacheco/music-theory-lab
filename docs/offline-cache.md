@@ -14,10 +14,10 @@ O build gera `/sw.js` com os chunks (inclusive os carregados sob demanda),
 HTML, CSS, fontes locais, ícones, manifesto e WASM. Os 156 samples dos seis
 presets usam as URLs CORS já usadas pelo app. Os 12 samples FLAC de bateria
 e os 40 samples MP3 do Growlybass entram pelos arquivos públicos locais;
-os antigos MP3 de bateria do CDN não são mais necessários. Todos esses
-samples são baixados na instalação. Uma falha nesse download impede a
-instalação: o worker anterior continua ativo. É necessário terminar essa
-primeira instalação online antes de contar com o modo offline.
+os antigos MP3 de bateria do CDN não são mais necessários. O worker exige que os arquivos locais sejam baixados antes da
+ativação. Se um sample externo falhar, a versão nova ainda pode entrar em
+uso. O app tenta baixar esse sample de novo quando ele for solicitado.
+Somente os samples já baixados ficam disponíveis offline.
 
 Os arquivos públicos dessa lista são identificados pela URL e pelo hash do
 release. A consulta ao precache ignora `Vary`: módulos e CSS com
@@ -27,7 +27,8 @@ presente, inclusive no `npm run preview`, que responde com `Vary: Origin`.
 Essa opção não se aplica ao cache sob demanda da Library.
 
 Cada arquivo da Library, inclusive o índice e as análises, entra no cache
-quando solicitado. Áudio solicitado com Range é baixado inteiro uma vez;
+quando solicitado. O worker revalida o JSON pela rede a cada consulta e usa
+a última cópia disponível se a rede falhar. Áudio solicitado com Range é baixado inteiro uma vez;
 HEAD e novos intervalos podem então ser respondidos offline, lendo do cache
 apenas o trecho pedido. Apenas respostas
 200 completas, sem redirecionamento e sem HTML entram nesse cache. Erros ou
@@ -47,13 +48,17 @@ um worker de produção.
 ## Atualização
 
 O nome `music-theory-lab-offline-<hash>` depende dos bytes do build, arquivos
-públicos, lista de samples e código do worker. Uma versão nova termina sua
-instalação e espera as abas da versão anterior fecharem, ou o botão
-“Atualizar” do cabeçalho (`src/services/appUpdate.ts`), que manda
-`skip-waiting` ao worker e recarrega a aba. As outras abas não recarregam: só
-mostram o aviso. O app procura uma versão nova ao abrir, ao receber foco e a
-cada 30 minutos. Na ativação, apaga
-somente caches antigos com esse prefixo. Os arquivos da Library
+públicos, lista de samples e código do worker. Ao abrir ou recarregar o app, o worker revalida o HTML pela rede.
+Se a rede falhar ou demorar mais de oito segundos em navegadores com suporte
+a timeout, usa o HTML da versão instalada.
+
+Após a instalação, a nova versão assume o controle sem esperar as abas
+fecharem. As abas com código antigo mostram o botão “Atualizar” no cabeçalho
+para recarregar quando for conveniente. A reprodução em curso continua.
+O app verifica atualizações ao abrir, ao receber foco, ao voltar à rede e a
+cada 30 minutos. O worker mantém também o cache da versão anterior para
+carregar módulos sob demanda nas abas antigas. A limpeza só afeta caches
+com o prefixo do app. Os arquivos da Library
 (`music-theory-lab-offline-library`) e os samples do CDN
 (`music-theory-lab-offline-samples`) ficam em caches próprios, que a
 atualização mantém: só samples ausentes são baixados de novo. Não há reload forçado durante playback.
