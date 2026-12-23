@@ -363,6 +363,8 @@ describe('incremental chart synchronization', () => {
       await first.save(numbered(index), null);
     }
     await sync(first, remote);
+    // A save in the same millisecond has the same version, so it is no change.
+    await new Promise((resolve) => setTimeout(resolve, 2));
     remote.reads.length = 0;
     remote.writes.length = 0;
     return { remote, first };
