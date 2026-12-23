@@ -9,6 +9,19 @@
 - The drum PDF uses standard drum notation, with the note places of the section
   groove chart: beams, rests, tuplets, open hi-hat, ghost notes, and accents.
   The ride is a diamond. The screen keeps the drum grid.
+## 2026-12-23 - App version
+
+- **Added**: the footer of each screen shows the version that is running: the
+  commit, linked to GitHub, and its date. A preview deploy says "prévia". The
+  offline copy opens first, so after a deploy the old version can show until
+  all the tabs of the app are closed and it opens again.
+
+## 2026-12-23 - Recordings on all devices
+
+- **Added**: the recording of an imported chart is saved on-line with the
+  chart. Import a `.rb3con` (or a `.psarc`, or attach an audio file) on one
+  device, and another device downloads the recording when it opens the song.
+  Recordings already in a browser are sent the next time its Biblioteca opens.
 
 ## 2026-12-06 - A linked recording that will not open
 

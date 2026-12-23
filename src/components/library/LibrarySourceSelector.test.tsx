@@ -59,6 +59,7 @@ vi.mock('@/hooks/useRocksmithCharts', () => ({
       importFile: vi.fn(),
       remove: vi.fn(),
       syncStatus: 'synced',
+      audioSyncStatus: 'synced',
       synchronize: vi.fn(),
     };
   },
@@ -246,10 +247,10 @@ describe('source selector of the song screen', () => {
     state.fileByChart = { gp1: 'gp-take.mp3' };
     window.history.replaceState(null, '', `#/biblioteca/${KEY}/gp/bass`);
     render(<LibraryModule />);
-    await waitFor(() => screen.getByText('Áudio local: gp-take.mp3'));
+    await waitFor(() => screen.getByText('Áudio vinculado: gp-take.mp3'));
     fireEvent.click(choice('MIDI'));
     await waitFor(() => expect(pressed('MIDI')).toBe('true'));
-    expect(screen.queryByText('Áudio local: gp-take.mp3')).toBeNull();
+    expect(screen.queryByText('Áudio vinculado: gp-take.mp3')).toBeNull();
     expect(screen.getByText(/Este arquivo não trouxe áudio/)).toBeTruthy();
   });
 

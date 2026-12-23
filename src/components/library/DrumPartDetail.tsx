@@ -66,7 +66,8 @@ export default function DrumPartDetail({
   onRemove,
   parts,
 }: Props) {
-  const { audioState, attach, saveError } = useRocksmithAudio(chart.id);
+  const { audioState, attach, saveError, downloadError, savedOnline } =
+    useRocksmithAudio(chart.id);
   const audioUrl = audioState.status === 'ready' ? audioState.url : null;
   const recording = useLibraryAudio(audioUrl);
   const recordingBroken = recordingUnplayable(audioState, recording);
@@ -163,6 +164,8 @@ export default function DrumPartDetail({
       recording={{
         state: audioState,
         saveError,
+        downloadError,
+        savedOnline,
         onAttach: attach,
         failed: recording.failed === true,
         fallbackNote: 'a bateria toca com as amostras do app',
@@ -195,8 +198,8 @@ export default function DrumPartDetail({
           rows={rows}
           marks={marks[barIndex] ?? NO_MARKS}
           fill={fillBars.has(barIndex)}
-          playhead={cursor.playhead(barIndex)}
-          onSeek={seek}
+          playhead={layout.print ? null : cursor.playhead(barIndex)}
+          onSeek={layout.print ? null : seek}
         />
       )}
       lineStart={lineStart}

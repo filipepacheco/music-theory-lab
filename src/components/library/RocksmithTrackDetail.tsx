@@ -171,7 +171,8 @@ export default function RocksmithTrackDetail({
   parts,
 }: Props) {
   const kickBeats = useSameFileKick(originalChart.id, songCharts);
-  const { audioState, attach, saveError } = useRocksmithAudio(originalChart.id);
+  const { audioState, attach, saveError, downloadError, savedOnline } =
+    useRocksmithAudio(originalChart.id);
   const practice = usePracticeSettings(originalChart.id, settingsKey);
   const [fingering, setFingering] = useState('original');
   const supportsTransposition = supportsBassTransposition(originalChart);
@@ -561,6 +562,8 @@ export default function RocksmithTrackDetail({
       recording={{
         state: audioState,
         saveError,
+        downloadError,
+        savedOnline,
         onAttach: attach,
         failed: recording.failed === true,
         fallbackNote: 'o sintetizador toca a linha de baixo',

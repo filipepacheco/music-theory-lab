@@ -522,7 +522,7 @@ describe('drum part of the song detail', () => {
   it('moves the cursor with a linked recording, and jumps to a clicked bar', () => {
     state.recording = 'show.mp3';
     renderPart();
-    expect(screen.getByText('Áudio local: show.mp3')).toBeTruthy();
+    expect(screen.getByText('Áudio vinculado: show.mp3')).toBeTruthy();
     const active = () =>
       bars()
         .filter((item) => item.dataset.active === 'true')
