@@ -1,4 +1,6 @@
 import ModuleNav from './ModuleNav';
+import UpdateNotice from './UpdateNotice';
+import VersionLink from './VersionLink';
 import { useAppStore } from '@/store/useAppStore';
 import Button from '@/components/shared/Button';
 
@@ -9,7 +11,7 @@ export default function Header() {
   const toggleTheme = useAppStore((s) => s.toggleTheme);
 
   return (
-    <header className="sticky top-0 z-30 flex items-center px-4 sm:px-6 lg:px-8 py-2 border-b border-border-default bg-bg-primary">
+    <header className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-2 border-b border-border-default bg-bg-primary">
       <div className="flex items-center gap-3 w-full min-w-0 sm:flex-wrap xl:flex-nowrap">
         <div className="flex items-center gap-[1ch] shrink-0">
           <span
@@ -18,9 +20,12 @@ export default function Header() {
           >
             M
           </span>
-          <h1 className="text-prose sm:text-heading font-semibold text-text-primary">
-            Music Theory Lab
-          </h1>
+          <div>
+            <h1 className="text-prose sm:text-heading font-semibold text-text-primary">
+              Music Theory Lab
+            </h1>
+            <VersionLink />
+          </div>
         </div>
 
         <div className="min-w-0 hidden sm:flex sm:order-last sm:w-full xl:w-auto xl:order-none xl:flex-1 xl:justify-end">
@@ -67,6 +72,7 @@ export default function Header() {
           )}
         </Button>
       </div>
+      <UpdateNotice />
     </header>
   );
 }
